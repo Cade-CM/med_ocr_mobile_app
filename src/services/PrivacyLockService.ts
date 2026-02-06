@@ -129,12 +129,24 @@ export function lockApp(): void {
  */
 export async function unlockApp(): Promise<boolean> {
   try {
-    const result = await LocalAuthentication.authenticateAsync({
-      promptMessage: 'Unlock MedOCR - Authenticate to access your medications',
-      cancelLabel: 'Cancel',
-      fallbackLabel: 'Use Passcode',
-      disableDeviceFallback: false, // Allow device passcode as fallback
+    // Create a promise that rejects after timeout
+    const timeoutPromise = new Promise<{ success: false }>((_, reject) => {
+      setTimeout(() => {
+        reject(new Error('Authentication timeout'));
+      }, 60000); // 60 second timeout
     });
+
+    // Race between authentication and timeout
+    const result = await Promise.race([
+      LocalAuthentication.authenticateAsync({
+        promptMessage: 'Unlock MedBuddy',
+        cancelLabel: 'Cancel',
+        fallbackLabel: 'Use Passcode',
+        disableDeviceFallback: false, // Allow device passcode as fallback
+        requireConfirmation: false, // Auto-confirm after successful biometric detection
+      }),
+      timeoutPromise,
+    ]);
 
     if (result.success) {
       isLocked = false;

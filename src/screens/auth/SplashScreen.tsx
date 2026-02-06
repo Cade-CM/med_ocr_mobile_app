@@ -6,12 +6,14 @@ import {
   Image,
   Animated,
 } from 'react-native';
+import { useTheme } from '../../context/ThemeContext';
 
 interface SplashScreenProps {
   onFinish: () => void;
 }
 
 const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
+  const { colors } = useTheme();
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.8)).current;
 
@@ -39,7 +41,7 @@ const SplashScreen: React.FC<SplashScreenProps> = ({ onFinish }) => {
   }, [fadeAnim, scaleAnim, onFinish]);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.primary }]}>
       <Animated.View
         style={[
           styles.content,

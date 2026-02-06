@@ -7,6 +7,44 @@ import {addHours, addMinutes, setHours, setMinutes, startOfDay, parseISO, format
  */
 export class SchedulingService {
   /**
+   * Convert a time value (Date, string, or other) to "HH:MM" string format
+   */
+  static timeToString(time: Date | string | any): string {
+    if (typeof time === 'string') {
+      // Already a string, ensure it's valid
+      if (time.includes(':')) {
+        return time;
+      }
+      // Try parsing as ISO date string
+      const d = new Date(time);
+      if (!isNaN(d.getTime())) {
+        return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+      }
+      return '08:00'; // Fallback
+    } else if (time instanceof Date) {
+      return `${time.getHours().toString().padStart(2, '0')}:${time.getMinutes().toString().padStart(2, '0')}`;
+    } else if (time && typeof time === 'object') {
+      // Try to parse as Date
+      const d = new Date(time);
+      if (!isNaN(d.getTime())) {
+        return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+      }
+    }
+    return '08:00'; // Fallback
+  }
+
+  /**
+   * Convert a time value to a Date object for today
+   */
+  static timeToDate(time: Date | string | any, baseDate: Date = new Date()): Date {
+    const timeStr = this.timeToString(time);
+    const [hour, minute] = timeStr.split(':').map(Number);
+    const result = new Date(baseDate);
+    result.setHours(hour, minute, 0, 0);
+    return result;
+  }
+
+  /**
    * Generate reminder times for a medication based on frequency and user preferences
    */
   static generateReminderSchedule(
@@ -77,12 +115,13 @@ export class SchedulingService {
    * Adjust reminder times based on meal schedule if medication should be taken with food
    */
   static adjustForMeals(
-    reminderTimes: Date[],
+    reminderTimes: (Date | string)[],
     preferences: UserPreferences,
     withFood: boolean,
-  ): Date[] {
+  ): string[] {
     if (!withFood || !preferences.mealTimes) {
-      return reminderTimes;
+      // Convert to string format if needed
+      return reminderTimes.map(t => this.timeToString(t));
     }
 
     const mealTimes: Date[] = [];
@@ -103,18 +142,19 @@ export class SchedulingService {
 
     // Match each reminder time to the closest meal time
     return reminderTimes.map(reminderTime => {
+      const reminderDate = this.timeToDate(reminderTime);
       let closestMeal = mealTimes[0];
-      let minDiff = Math.abs(reminderTime.getTime() - mealTimes[0].getTime());
+      let minDiff = Math.abs(reminderDate.getTime() - mealTimes[0].getTime());
 
       for (const mealTime of mealTimes) {
-        const diff = Math.abs(reminderTime.getTime() - mealTime.getTime());
+        const diff = Math.abs(reminderDate.getTime() - mealTime.getTime());
         if (diff < minDiff) {
           minDiff = diff;
           closestMeal = mealTime;
         }
       }
 
-      return closestMeal;
+      return this.timeToString(closestMeal);
     });
   }
 
@@ -124,18 +164,24 @@ export class SchedulingService {
   static getNextDoseTime(medication: Medication): Date | null {
     const now = new Date();
     const times = Array.isArray(medication.reminderTimes) ? medication.reminderTimes : [];
-    const upcomingTimes = times.filter(time => time > now);
     
-    if (Array.isArray(upcomingTimes) && upcomingTimes.length > 0) {
+    // Convert all times to Date objects for today
+    const todayTimes = times.map(t => this.timeToDate(t, now));
+    
+    // Find times that are still upcoming today
+    const upcomingTimes = todayTimes.filter(time => time.getTime() > now.getTime());
+    
+    if (upcomingTimes.length > 0) {
+      // Sort and return the earliest upcoming time
+      upcomingTimes.sort((a, b) => a.getTime() - b.getTime());
       return upcomingTimes[0];
     }
 
     // If no upcoming times today, return first time tomorrow
-    if (Array.isArray(medication.reminderTimes) && medication.reminderTimes.length > 0) {
+    if (times.length > 0) {
       const tomorrow = new Date(now);
       tomorrow.setDate(tomorrow.getDate() + 1);
-      const firstTime = medication.reminderTimes[0];
-      return setHours(setMinutes(tomorrow, firstTime.getMinutes()), firstTime.getHours());
+      return this.timeToDate(times[0], tomorrow);
     }
 
     return null;
@@ -172,20 +218,51 @@ export class SchedulingService {
       notificationSound: true,
       useRFIDConfirmation: false,
       confirmationWindowMinutes: 30,
+      // Legacy format (kept for backward compatibility)
+      reminderOffsets: {
+        beforeMinutes: 5,
+        atTime: true,
+        afterMinutes: 5,
+      },
+      // New flexible format: [-5, 0, 5] = 5 min before, at time, 5 min after
+      reminderOffsetsMinutes: [-5, 0, 5],
     };
   }
 
   /**
-   * Format time for display
+   * Format time for display (handles both Date objects and string times)
    */
-  static formatTime(date: Date): string {
-    return format(date, 'h:mm a');
+  static formatTime(date: Date | string | any): string {
+    if (typeof date === 'string') {
+      // String format like "08:00" or "14:30"
+      if (date.includes(':')) {
+        const [hour, minute] = date.split(':').map(Number);
+        const ampm = hour >= 12 ? 'PM' : 'AM';
+        const displayHour = hour % 12 || 12;
+        return `${displayHour}:${minute.toString().padStart(2, '0')} ${ampm}`;
+      }
+      // Try parsing as ISO date string
+      const d = new Date(date);
+      if (!isNaN(d.getTime())) {
+        return format(d, 'h:mm a');
+      }
+      return date; // Return as-is if can't parse
+    } else if (date instanceof Date) {
+      return format(date, 'h:mm a');
+    } else if (date && typeof date === 'object') {
+      // Try to parse as Date
+      const d = new Date(date);
+      if (!isNaN(d.getTime())) {
+        return format(d, 'h:mm a');
+      }
+    }
+    return '12:00 PM'; // Fallback
   }
 
   /**
    * Format time list for display
    */
-  static formatTimeList(times: Date[]): string {
+  static formatTimeList(times: (Date | string)[]): string {
     return times.map(time => this.formatTime(time)).join(', ');
   }
 }

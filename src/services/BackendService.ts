@@ -33,6 +33,8 @@
 
 import { supabase } from '../config/supabase';
 import { getCurrentUserKey, requireUserKey, isPermissionError, isAuthError } from './AuthService';
+import * as FileSystem from 'expo-file-system/legacy';
+import { decode } from 'base64-arraybuffer';
 
 // ============================================================================
 // TYPES
@@ -62,11 +64,13 @@ export interface UserProfile {
   user_key: string;
   first_name?: string;
   last_name?: string;
-  nickname?: string;
-  age?: number;
-  gender?: string;
+  nickname?: string | null;
+  gender?: string | null;
   email?: string;
   display_name?: string;
+  avatar_url?: string;
+  phone_number?: string | null;
+  birth_date?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -321,30 +325,62 @@ export async function signOutUser(): Promise<void> {
 /**
  * Update user profile.
  * user_key is derived from session - never from payload.
+ * For OAuth users, creates the users row if it doesn't exist.
  */
 export async function updateUserProfile(payload: Partial<UserProfile>): Promise<UserProfile> {
   // ALWAYS get user_key from session
   const userKey = await requireUserKey();
   console.log('📝 Supabase updateUserProfile');
 
-  // Update users table with basic info (RLS ensures we can only update our own)
-  const { error: userError } = await supabase
+  // First, check if user row exists (OAuth users may not have one yet)
+  const { data: existingUser } = await supabase
     .from('users')
-    .update({
-      email: payload.email,
-      display_name: payload.display_name,
-      first_name: payload.first_name,
-      last_name: payload.last_name,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('user_key', userKey);
+    .select('user_key')
+    .eq('user_key', userKey)
+    .single();
 
-  if (userError) {
-    console.error('❌ Update user error:', userError);
-    if (isPermissionError(userError)) {
-      throw new Error('Permission denied. Please sign in again.');
+  if (!existingUser) {
+    // User doesn't exist - create the row first (for OAuth users)
+    console.log('📝 Creating users row for OAuth user');
+    const { error: insertError } = await supabase
+      .from('users')
+      .insert({
+        user_key: userKey,
+        email: payload.email,
+        display_name: payload.display_name,
+        first_name: payload.first_name,
+        last_name: payload.last_name,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      });
+
+    if (insertError) {
+      console.error('❌ Insert user error:', insertError);
+      if (isPermissionError(insertError)) {
+        throw new Error('Permission denied. Please sign in again.');
+      }
+      throw new Error(insertError.message);
     }
-    throw new Error(userError.message);
+  } else {
+    // User exists - update the row
+    const { error: userError } = await supabase
+      .from('users')
+      .update({
+        email: payload.email,
+        display_name: payload.display_name,
+        first_name: payload.first_name,
+        last_name: payload.last_name,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_key', userKey);
+
+    if (userError) {
+      console.error('❌ Update user error:', userError);
+      if (isPermissionError(userError)) {
+        throw new Error('Permission denied. Please sign in again.');
+      }
+      throw new Error(userError.message);
+    }
   }
 
   // Upsert user_profiles for extended info
@@ -353,8 +389,9 @@ export async function updateUserProfile(payload: Partial<UserProfile>): Promise<
     .upsert({
       user_key: userKey,
       nickname: payload.nickname,
-      age: payload.age,
       gender: payload.gender,
+      phone_number: payload.phone_number,
+      birth_date: payload.birth_date,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'user_key' })
     .select()
@@ -393,11 +430,11 @@ export async function fetchUserProfile(): Promise<UserProfile> {
     throw new Error(userError.message);
   }
 
-  // Fetch profile data
+  // Fetch profile data (cast to any to handle avatar_url until types are regenerated)
   const { data: profileData } = await supabase
     .from('user_profiles')
     .select('*')
-    .single();
+    .single() as { data: { nickname?: string; gender?: string; avatar_url?: string; phone_number?: string; birth_date?: string } | null };
 
   // Combine user and profile data
   const result: UserProfile = {
@@ -408,14 +445,120 @@ export async function fetchUserProfile(): Promise<UserProfile> {
     first_name: userData.first_name ?? undefined,
     last_name: userData.last_name ?? undefined,
     nickname: profileData?.nickname ?? undefined,
-    age: profileData?.age ?? undefined,
     gender: profileData?.gender ?? undefined,
+    avatar_url: profileData?.avatar_url ?? undefined,
+    phone_number: profileData?.phone_number ?? undefined,
+    birth_date: profileData?.birth_date ?? undefined,
     created_at: userData.created_at ?? undefined,
     updated_at: userData.updated_at ?? undefined,
   };
 
   console.log('✅ Profile fetched');
   return result;
+}
+
+/**
+ * Upload user avatar to Supabase Storage and update profile.
+ * @param imageUri - Local URI of the image to upload
+ * @returns The public URL of the uploaded avatar
+ */
+export async function uploadAvatar(imageUri: string): Promise<string> {
+  const userKey = await requireUserKey();
+  console.log('📤 Uploading avatar');
+
+  try {
+    // Read the file as base64 (React Native compatible)
+    const base64 = await FileSystem.readAsStringAsync(imageUri, {
+      encoding: 'base64',
+    });
+    
+    // Create unique filename
+    const fileExt = imageUri.split('.').pop()?.toLowerCase() || 'jpg';
+    const fileName = `${userKey}/avatar.${fileExt}`;
+    const contentType = `image/${fileExt === 'jpg' ? 'jpeg' : fileExt}`;
+    
+    // Convert base64 to ArrayBuffer for Supabase upload
+    const arrayBuffer = decode(base64);
+    
+    // Upload to Supabase Storage
+    const { error: uploadError } = await supabase.storage
+      .from('avatars')
+      .upload(fileName, arrayBuffer, {
+        cacheControl: '3600',
+        upsert: true, // Replace existing avatar
+        contentType,
+      });
+
+    if (uploadError) {
+      console.error('❌ Avatar upload error:', uploadError);
+      throw new Error(uploadError.message);
+    }
+
+    // Get public URL
+    const { data: urlData } = supabase.storage
+      .from('avatars')
+      .getPublicUrl(fileName);
+
+    // Add cache-busting timestamp to force image refresh
+    const avatarUrl = `${urlData.publicUrl}?t=${Date.now()}`;
+
+    // Update user_profiles with the new avatar URL
+    const { error: updateError } = await supabase
+      .from('user_profiles')
+      .upsert({
+        user_key: userKey,
+        avatar_url: avatarUrl,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: 'user_key' });
+
+    if (updateError) {
+      console.error('❌ Avatar URL update error:', updateError);
+      throw new Error(updateError.message);
+    }
+
+    console.log('✅ Avatar uploaded:', avatarUrl);
+    return avatarUrl;
+  } catch (error) {
+    console.error('❌ Avatar upload failed:', error);
+    throw error;
+  }
+}
+
+/**
+ * Delete user avatar from Supabase Storage and clear profile.
+ */
+export async function deleteAvatar(): Promise<void> {
+  const userKey = await requireUserKey();
+  console.log('🗑️ Deleting avatar');
+
+  try {
+    // List files in user's avatar folder
+    const { data: files } = await supabase.storage
+      .from('avatars')
+      .list(userKey);
+
+    // Delete all avatar files for this user
+    if (files && files.length > 0) {
+      const filesToDelete = files.map(f => `${userKey}/${f.name}`);
+      await supabase.storage
+        .from('avatars')
+        .remove(filesToDelete);
+    }
+
+    // Clear avatar_url in profile
+    await supabase
+      .from('user_profiles')
+      .update({
+        avatar_url: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_key', userKey);
+
+    console.log('✅ Avatar deleted');
+  } catch (error) {
+    console.error('❌ Avatar delete failed:', error);
+    throw error;
+  }
 }
 
 // ============================================================================

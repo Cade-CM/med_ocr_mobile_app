@@ -12,10 +12,12 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, Medication, AdherenceRecord } from '@types';
 import { MaterialIcons } from '@expo/vector-icons';
 import { StorageService } from '@services/StorageService';
+import { useTheme } from '../../context/ThemeContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AdherenceHistory'>;
 
 const AdherenceHistoryScreen: React.FC<Props> = ({ route, navigation }) => {
+  const { colors, isDark } = useTheme();
   const { medicationId } = route.params;
   
   const [medication, setMedication] = useState<Medication | null>(null);
@@ -148,16 +150,16 @@ const AdherenceHistoryScreen: React.FC<Props> = ({ route, navigation }) => {
 
   if (isLoading) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#007AFF" />
-        <Text style={styles.loadingText}>Loading history...</Text>
+      <View style={[styles.loadingContainer, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Loading history...</Text>
       </View>
     );
   }
 
   if (!medication) {
     return (
-      <View style={styles.errorContainer}>
+      <View style={[styles.errorContainer, { backgroundColor: colors.background }]}>
         <MaterialIcons name="error-outline" size={64} color="#FF3B30" />
         <Text style={styles.errorText}>Medication not found</Text>
       </View>
@@ -165,59 +167,59 @@ const AdherenceHistoryScreen: React.FC<Props> = ({ route, navigation }) => {
   }
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={styles.content}>
         {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.medicationName}>{medication.drugName}</Text>
+          <Text style={[styles.medicationName, { color: colors.primary }]}>{medication.drugName}</Text>
           {medication.strength && (
-            <Text style={styles.medicationStrength}>{medication.strength}</Text>
+            <Text style={[styles.medicationStrength, { color: colors.textSecondary }]}>{medication.strength}</Text>
           )}
         </View>
 
         {/* Statistics Cards */}
         <View style={styles.statsContainer}>
-          <View style={[styles.statCard, styles.primaryStatCard]}>
+          <View style={[styles.statCard, styles.primaryStatCard, { backgroundColor: colors.surface }]}>
             <Text style={styles.primaryStatValue}>{stats.adherencePercentage}%</Text>
-            <Text style={styles.primaryStatLabel}>Adherence Rate</Text>
+            <Text style={[styles.primaryStatLabel, { color: colors.textSecondary }]}>Adherence Rate</Text>
           </View>
 
           <View style={styles.statsGrid}>
-            <View style={styles.statCard}>
+            <View style={[styles.statCard, { backgroundColor: colors.surface }]}>
               <MaterialIcons name="check-circle" size={24} color="#34C759" />
-              <Text style={styles.statValue}>{stats.taken}</Text>
-              <Text style={styles.statLabel}>Taken</Text>
+              <Text style={[styles.statValue, { color: colors.text }]}>{stats.taken}</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Taken</Text>
             </View>
 
-            <View style={styles.statCard}>
+            <View style={[styles.statCard, { backgroundColor: colors.surface }]}>
               <MaterialIcons name="local-fire-department" size={24} color="#FF9500" />
-              <Text style={styles.statValue}>{stats.currentStreak}</Text>
-              <Text style={styles.statLabel}>Streak</Text>
+              <Text style={[styles.statValue, { color: colors.text }]}>{stats.currentStreak}</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Streak</Text>
             </View>
 
-            <View style={styles.statCard}>
+            <View style={[styles.statCard, { backgroundColor: colors.surface }]}>
               <MaterialIcons name="schedule" size={24} color="#34C759" />
-              <Text style={styles.statValue}>{stats.onTime}</Text>
-              <Text style={styles.statLabel}>On Time</Text>
+              <Text style={[styles.statValue, { color: colors.text }]}>{stats.onTime}</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>On Time</Text>
             </View>
 
-            <View style={styles.statCard}>
+            <View style={[styles.statCard, { backgroundColor: colors.surface }]}>
               <MaterialIcons name="cancel" size={24} color="#FF3B30" />
-              <Text style={styles.statValue}>{stats.missed}</Text>
-              <Text style={styles.statLabel}>Missed</Text>
+              <Text style={[styles.statValue, { color: colors.text }]}>{stats.missed}</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>Missed</Text>
             </View>
           </View>
         </View>
 
         {/* History List */}
         <View style={styles.historySection}>
-          <Text style={styles.sectionTitle}>History ({Array.isArray(records) ? records.length : 0} records)</Text>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>History ({Array.isArray(records) ? records.length : 0} records)</Text>
           
           {(Array.isArray(records) ? records.length : 0) === 0 ? (
-            <View style={styles.emptyState}>
-              <MaterialIcons name="history" size={64} color="#CCC" />
-              <Text style={styles.emptyStateText}>No adherence records yet</Text>
-              <Text style={styles.emptyStateSubtext}>
+            <View style={[styles.emptyState, { backgroundColor: colors.surface }]}>
+              <MaterialIcons name="history" size={64} color={colors.textSecondary} />
+              <Text style={[styles.emptyStateText, { color: colors.textSecondary }]}>No adherence records yet</Text>
+              <Text style={[styles.emptyStateSubtext, { color: colors.textSecondary }]}>
                 Your medication confirmations will appear here
               </Text>
             </View>
@@ -227,8 +229,8 @@ const AdherenceHistoryScreen: React.FC<Props> = ({ route, navigation }) => {
               const confirmIcon = getConfirmationIcon(record.confirmationMethod);
               
               return (
-                <View key={record.id} style={styles.recordCard}>
-                  <View style={styles.recordHeader}>
+                <View key={record.id} style={[styles.recordCard, { backgroundColor: colors.surface }]}>
+                  <View style={[styles.recordHeader, { borderBottomColor: colors.border }]}>
                     <View style={styles.recordStatus}>
                       <MaterialIcons 
                         name={statusIcon.name as any} 
@@ -249,16 +251,16 @@ const AdherenceHistoryScreen: React.FC<Props> = ({ route, navigation }) => {
 
                   <View style={styles.recordDetails}>
                     <View style={styles.recordRow}>
-                      <MaterialIcons name="event" size={16} color="#666" />
-                      <Text style={styles.recordText}>
+                      <MaterialIcons name="event" size={16} color={colors.textSecondary} />
+                      <Text style={[styles.recordText, { color: colors.textSecondary }]}>
                         {formatDate(record.scheduledTime)} at {formatTime(record.scheduledTime)}
                       </Text>
                     </View>
 
                     {record.confirmedTime && (
                       <View style={styles.recordRow}>
-                        <MaterialIcons name="check" size={16} color="#666" />
-                        <Text style={styles.recordText}>
+                        <MaterialIcons name="check" size={16} color={colors.textSecondary} />
+                        <Text style={[styles.recordText, { color: colors.textSecondary }]}>
                           Confirmed at {formatTime(record.confirmedTime)}
                         </Text>
                       </View>
@@ -280,14 +282,14 @@ const AdherenceHistoryScreen: React.FC<Props> = ({ route, navigation }) => {
                           size={16} 
                           color={confirmIcon.color} 
                         />
-                        <Text style={styles.recordText}>
+                        <Text style={[styles.recordText, { color: colors.textSecondary }]}>
                           {record.confirmationMethod === 'rfid' ? 'RFID Scan' : 'Manual Confirmation'}
                         </Text>
                       </View>
                     )}
 
                     {record.notes && (
-                      <Text style={styles.recordNotes}>{record.notes}</Text>
+                      <Text style={[styles.recordNotes, { color: colors.textSecondary, backgroundColor: isDark ? colors.inputBackground : '#F9F9F9' }]}>{record.notes}</Text>
                     )}
                   </View>
                 </View>
@@ -299,11 +301,11 @@ const AdherenceHistoryScreen: React.FC<Props> = ({ route, navigation }) => {
         {/* Export Button */}
         {(Array.isArray(records) ? records.length : 0) > 0 && (
           <TouchableOpacity 
-            style={styles.exportButton}
+            style={[styles.exportButton, { backgroundColor: colors.surface, borderColor: colors.primary }]}
             onPress={() => Alert.alert('Export', 'Export feature coming soon')}
           >
-            <MaterialIcons name="file-download" size={20} color="#007AFF" />
-            <Text style={styles.exportButtonText}>Export History</Text>
+            <MaterialIcons name="file-download" size={20} color={colors.primary} />
+            <Text style={[styles.exportButtonText, { color: colors.primary }]}>Export History</Text>
           </TouchableOpacity>
         )}
       </View>

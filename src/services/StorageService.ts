@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Medication, AdherenceRecord, UserPreferences, PatientStats} from '@types';
 import * as BackendService from './BackendService';
+import { getCurrentUserKey } from './AuthService';
 
 /**
  * Storage Service - Handles local data persistence with AsyncStorage
@@ -104,10 +105,11 @@ export class StorageService {
     firstName?: string;
     lastName?: string;
     nickname?: string;
-    age?: string;
     gender?: string;
     email?: string;
     display_name?: string;
+    phone_number?: string;
+    birth_date?: string;
   }): Promise<void> {
     try {
       const { user_key, ...profileData } = data;
@@ -119,10 +121,11 @@ export class StorageService {
         first_name: data.firstName,
         last_name: data.lastName,
         nickname: data.nickname,
-        age: data.age ? parseInt(data.age) : undefined,
         gender: data.gender,
         email: data.email,
         display_name: data.display_name || data.nickname || `${data.firstName || ''} ${data.lastName || ''}`.trim(),
+        phone_number: data.phone_number,
+        birth_date: data.birth_date,
       };
       
       try {
@@ -172,10 +175,11 @@ export class StorageService {
 
   /**
    * Get user-specific storage key
+   * Uses getCurrentUserKey from AuthService (not the deprecated getCurrentUserId)
    */
   private static async getUserKey(baseKey: string): Promise<string> {
-    const userId = await this.getCurrentUserId();
-    return userId ? `${baseKey}_${userId}` : baseKey;
+    const userKey = await getCurrentUserKey();
+    return userKey ? `${baseKey}_${userKey}` : baseKey;
   }
 
   /**
@@ -244,14 +248,17 @@ export class StorageService {
         medications = [];
       }
       if (!Array.isArray(medications)) return [];
-      // Convert date strings back to Date objects
+      // Convert date strings back to Date objects, but keep reminderTimes as strings
       return medications.map((med: any) => ({
         ...med,
         startDate: med.startDate ? new Date(med.startDate) : undefined,
         endDate: med.endDate ? new Date(med.endDate) : undefined,
+        // Keep reminderTimes as-is (strings in "HH:MM" format)
         reminderTimes: Array.isArray(med.reminderTimes)
-          ? med.reminderTimes.map((time: string) => new Date(time))
+          ? med.reminderTimes
           : [],
+        // Preserve reminderDays if present
+        reminderDays: Array.isArray(med.reminderDays) ? med.reminderDays : undefined,
       }));
     } catch (error) {
       console.error('Error getting medications:', error);
@@ -632,6 +639,7 @@ export interface LocalUserProfile {
   email: string;
   displayName: string;
   nickname?: string;
-  age?: number;
   gender?: string;
+  phone_number?: string;
+  birth_date?: string;
 }

@@ -1173,6 +1173,77 @@ Benefits:
 
 ---
 
+## Appendix D: Notification System Analysis (February 2026)
+
+### System Architecture Review
+
+On February 5, 2026, conducted a comprehensive review of the notification system to identify performance optimization opportunities. The notification system is implemented as a modular architecture:
+
+```
+src/services/notifications/
+├── notificationService.ts   - Main API entry point (425 lines)
+├── notificationScheduler.ts - Core scheduling logic (473 lines)
+├── notificationStore.ts     - AsyncStorage persistence (407 lines)
+├── notificationTypes.ts     - Types and constants (212 lines)
+└── index.ts                 - Barrel exports
+```
+
+**Total: ~1,520 lines of notification-specific code**
+
+### Data Flow Analysis
+
+The notification lifecycle follows this pattern:
+
+1. **Initialization**: App calls `NotificationService.initialize()` → requests permissions → sets up AppState listener
+2. **Scheduling**: `scheduleAllNotifications()` → loads medications → computes 7-day rolling window → schedules via Expo
+3. **Storage**: Each scheduled notification ID is stored in AsyncStorage for later cancellation
+4. **Cancellation**: On dose taken, `onDoseMarkedTaken()` → looks up conditional IDs → cancels pending notifications
+
+### Performance Bottleneck Identification
+
+Analyzed AsyncStorage access patterns using grep search. Found 32 AsyncStorage operations across notification modules:
+
+| Module | getItem | setItem | multiGet | multiSet |
+|--------|---------|---------|----------|----------|
+| notificationStore.ts | 8 | 5 | 0 | 0 |
+| StorageService.ts | 12 | 10 | 0 | 1 |
+| storage/utilities.ts | 1 | 0 | 1 | 1 |
+
+**Key Finding:** The notification store uses only sequential getItem/setItem operations, despite AsyncStorage offering multiGet/multiSet for batch operations.
+
+### Complexity Analysis
+
+For a user with $M$ medications, each with $D$ daily dose times and $O$ reminder offsets:
+
+- **Current scheduling complexity:**
+  - AsyncStorage reads: $O(M)$ for configs + $O(M \times D \times 7)$ for storing IDs
+  - Expo API calls: $O(M \times D \times O \times 7)$ sequential
+  - Total I/O operations: $O(M \times D \times O \times 7)$
+
+- **With batching optimization:**
+  - AsyncStorage reads: $O(1)$ batch read + $O(1)$ batch write
+  - Expo API calls: $O(\frac{M \times D \times O \times 7}{B})$ where $B$ = batch size
+  - Total I/O operations: $O(\frac{M \times D \times O \times 7}{B} + 2)$
+
+**Example:** 5 medications × 2 doses × 3 offsets × 7 days = 210 notifications
+
+- Current: ~420 AsyncStorage operations
+- Optimized: ~44 operations (5x batch size) + 2 batch writes = 46 operations
+- **Improvement: 89% reduction in I/O**
+
+### Recommendations
+
+Four optimization strategies were identified:
+
+1. **In-memory caching** - Cache notification ID store in memory after first load
+2. **Batch AsyncStorage** - Use multiGet/multiSet for bulk operations  
+3. **Parallel scheduling** - Use Promise.all() with batching for Expo API calls
+4. **Lazy loading** - Store dose-specific notification IDs with direct keys
+
+Full implementation details documented in [notifications.md](./notifications.md#performance-optimizations).
+
+---
+
 *Lab notebook entries reconstructed from git commit history, code analysis, and development notes.*  
-*Last updated: November 30, 2025*
+*Last updated: February 5, 2026*
 

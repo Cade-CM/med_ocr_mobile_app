@@ -10,6 +10,8 @@ import {
   Image,
   Alert,
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList, ParsedMedicationData } from '@types';
@@ -17,10 +19,12 @@ import { OCRService } from '@services/OCRService';
 import { createMedication, updateMedication, MedicationCreate } from '@services/BackendService';
 import { AuthRequiredError } from '@services/AuthService';
 import { MaterialIcons as Icon } from '@expo/vector-icons';
+import { useTheme } from '../../context/ThemeContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MedicationReview'>;
 
 const MedicationReviewScreen: React.FC<Props> = ({ route, navigation }) => {
+  const { colors, isDark } = useTheme();
   // Removed autofill of patient name from local profile in edit mode. Patient name will always fill from OCR parsed data.
   const { medications, refreshMedications } = useAppData();
 
@@ -377,530 +381,524 @@ const MedicationReviewScreen: React.FC<Props> = ({ route, navigation }) => {
     confidenceValue >= 70 ? '#34C759' : confidenceValue >= 40 ? '#FF9500' : '#FF3B30';
 
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.content}>
-        {/* Captured Image */}
-        <View style={styles.imageContainer}>
-          {imageUri ? (
-            <Image source={{ uri: imageUri }} style={styles.image} resizeMode="contain" />
-          ) : null}
-        </View>
-
-        {/* Confidence Score */}
-        <View style={styles.confidenceContainer}>
-          <Icon name="info-outline" size={20} color={confidenceColor} />
-          <Text style={[styles.confidenceText, { color: confidenceColor }]}>
-            Confidence: {confidenceValue.toFixed(0)}%
-          </Text>
-        </View>
-
-        <Text style={styles.sectionTitle}>
-          {editMode ? 'Edit Medication' : 'Review Extracted Information'}
-        </Text>
-        <Text style={styles.subtitle}>
-          {editMode
-            ? 'Update the medication information'
-            : 'Please verify and edit the information below'}
-        </Text>
-
-        {/* Patient Name */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>
-            Patient Name <Text style={styles.required}>*</Text>
-          </Text>
-          <TextInput
-            style={styles.input}
-            value={patientName}
-            onChangeText={text => setPatientName(text.toUpperCase())}
-            onFocus={() =>
-              handleFocus('patientName', patientName, setPatientName, setOriginalPatientName)
-            }
-            onBlur={() =>
-              handleBlur(
-                patientName,
-                originalPatientName,
-                setPatientName,
-                setOriginalPatientName,
-                true,
-              )
-            }
-          />
-        </View>
-
-        {/* Medication Name */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>
-            Medication Name <Text style={styles.required}>*</Text>
-          </Text>
-          <TextInput
-            style={styles.input}
-            value={drugName}
-            onChangeText={text => setDrugName(text.toUpperCase())}
-            onFocus={() =>
-              handleFocus('drugName', drugName, setDrugName, setOriginalDrugName)
-            }
-            onBlur={() =>
-              handleBlur(
-                drugName,
-                originalDrugName,
-                setDrugName,
-                setOriginalDrugName,
-                true,
-              )
-            }
-            placeholder="e.g., Prednisone"
-            placeholderTextColor="#999"
-          />
-        </View>
-
-        {/* Strength */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>
-            Strength <Text style={styles.required}>*</Text>
-          </Text>
-          <TextInput
-            style={styles.input}
-            value={strength}
-            onChangeText={text => {
-              const filtered = text.replace(/[^0-9a-zA-Z.]/g, '').toUpperCase();
-              setStrength(filtered);
-            }}
-            onFocus={() =>
-              handleFocus('strength', strength, setStrength, setOriginalStrength)
-            }
-            onBlur={() => {
-              let finalValue = strength.trim();
-              if (finalValue && !finalValue.endsWith('MG')) {
-                finalValue = finalValue + 'MG';
-                setStrength(finalValue);
-              }
-              handleBlur(
-                finalValue || strength,
-                originalStrength,
-                setStrength,
-                setOriginalStrength,
-                true,
-              );
-            }}
-            placeholder="e.g., 20MG"
-            placeholderTextColor="#999"
-            keyboardType="numeric"
-          />
-        </View>
-
-        {/* Dosage */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>
-            Dosage <Text style={styles.required}>*</Text>
-          </Text>
-          <TextInput
-            style={styles.input}
-            value={dosage}
-            onChangeText={text => setDosage(text.toUpperCase())}
-            onFocus={() =>
-              handleFocus('dosage', dosage, setDosage, setOriginalDosage)
-            }
-            onBlur={() =>
-              handleBlur(
-                dosage,
-                originalDosage,
-                setDosage,
-                setOriginalDosage,
-                true,
-              )
-            }
-            placeholder="e.g., 1 tablet"
-            placeholderTextColor="#999"
-          />
-        </View>
-
-        {/* Frequency */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>
-            Frequency <Text style={styles.required}>*</Text>
-          </Text>
-          <TextInput
-            style={styles.input}
-            value={frequency}
-            onChangeText={text => setFrequency(text.toUpperCase())}
-            onFocus={() =>
-              handleFocus('frequency', frequency, setFrequency, setOriginalFrequency)
-            }
-            onBlur={() =>
-              handleBlur(
-                frequency,
-                originalFrequency,
-                setFrequency,
-                setOriginalFrequency,
-                true,
-              )
-            }
-            placeholder="e.g., once daily"
-            placeholderTextColor="#999"
-          />
-        </View>
-
-        {/* Duration */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Duration</Text>
-          <TextInput
-            style={styles.input}
-            value={duration}
-            onChangeText={text => setDuration(text.toUpperCase())}
-            onFocus={() =>
-              handleFocus('duration', duration, setDuration, setOriginalDuration)
-            }
-            onBlur={() =>
-              handleBlur(
-                duration,
-                originalDuration,
-                setDuration,
-                setOriginalDuration,
-                false,
-              )
-            }
-            placeholder="e.g., 30 days"
-            placeholderTextColor="#999"
-          />
-        </View>
-
-        {/* Rx Number */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>
-            RX Number <Text style={styles.required}>*</Text>
-          </Text>
-          <TextInput
-            style={styles.input}
-            value={rxNumber}
-            onChangeText={handleRxNumberChange}
-            onFocus={() =>
-              handleFocus('rxNumber', rxNumber, setRxNumber, setOriginalRxNumber)
-            }
-            onBlur={() =>
-              handleBlur(
-                rxNumber,
-                originalRxNumber,
-                setRxNumber,
-                setOriginalRxNumber,
-                true,
-              )
-            }
-            placeholder="e.g., 1234567-10613"
-            placeholderTextColor="#999"
-            keyboardType="numeric"
-            maxLength={13} // 1234567-10613 length
-          />
-        </View>
-
-        {/* Quantity */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>
-            Quantity (QTY) <Text style={styles.required}>*</Text>
-          </Text>
-          <TextInput
-            style={styles.input}
-            value={quantity}
-            onChangeText={setQuantity}
-            onFocus={() =>
-              handleFocus('quantity', quantity, setQuantity, setOriginalQuantity)
-            }
-            onBlur={() =>
-              handleBlur(
-                quantity,
-                originalQuantity,
-                setQuantity,
-                setOriginalQuantity,
-                true,
-              )
-            }
-            placeholder="e.g., 30"
-            placeholderTextColor="#999"
-            keyboardType="numeric"
-          />
-        </View>
-
-        {/* Refills */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>
-            Refills <Text style={styles.required}>*</Text>
-          </Text>
-          <TextInput
-            style={styles.input}
-            value={refills}
-            onChangeText={setRefills}
-            onFocus={() =>
-              handleFocus('refills', refills, setRefills, setOriginalRefills)
-            }
-            onBlur={() =>
-              handleBlur(
-                refills,
-                originalRefills,
-                setRefills,
-                setOriginalRefills,
-                true,
-              )
-            }
-            placeholder="e.g., 0, 1, 3"
-            placeholderTextColor="#999"
-            keyboardType="numeric"
-          />
-        </View>
-
-        {/* Refills Before Date */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Refills Before Date</Text>
-          <TextInput
-            style={styles.input}
-            value={refillsBeforeDate}
-            onChangeText={handleDateChange}
-            onFocus={() =>
-              handleFocus(
-                'refillsBeforeDate',
-                refillsBeforeDate,
-                setRefillsBeforeDate,
-                setOriginalRefillsBeforeDate,
-              )
-            }
-            onBlur={() =>
-              handleBlur(
-                refillsBeforeDate,
-                originalRefillsBeforeDate,
-                setRefillsBeforeDate,
-                setOriginalRefillsBeforeDate,
-                false,
-              )
-            }
-            placeholder="e.g., 12/25/25"
-            placeholderTextColor="#999"
-            keyboardType="numeric"
-            maxLength={8} // MM/DD/YY
-          />
-        </View>
-
-        {/* Pharmacy */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Pharmacy</Text>
-          <TextInput
-            style={styles.input}
-            value={pharmacy}
-            onChangeText={text => setPharmacy(text.toUpperCase())}
-            onFocus={() =>
-              handleFocus('pharmacy', pharmacy, setPharmacy, setOriginalPharmacy)
-            }
-            onBlur={() =>
-              handleBlur(
-                pharmacy,
-                originalPharmacy,
-                setPharmacy,
-                setOriginalPharmacy,
-                false,
-              )
-            }
-            placeholder="e.g., CVS Pharmacy"
-            placeholderTextColor="#999"
-          />
-        </View>
-
-        {/* Pharmacy Phone */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Pharmacy Phone Number</Text>
-          <TextInput
-            style={styles.input}
-            value={pharmacyPhone}
-            onChangeText={handlePhoneChange}
-            onFocus={() =>
-              handleFocus(
-                'pharmacyPhone',
-                pharmacyPhone,
-                setPharmacyPhone,
-                setOriginalPharmacyPhone,
-              )
-            }
-            onBlur={() =>
-              handleBlur(
-                pharmacyPhone,
-                originalPharmacyPhone,
-                setPharmacyPhone,
-                setOriginalPharmacyPhone,
-                false,
-              )
-            }
-            placeholder="e.g., (555) 123-4567"
-            placeholderTextColor="#999"
-            keyboardType="phone-pad"
-            maxLength={14} // (XXX) XXX-XXXX
-          />
-        </View>
-
-        {/* Instructions */}
-        <View style={styles.inputGroup}>
-          <Text style={styles.label}>Additional Instructions (Optional)</Text>
-          <TextInput
-            style={[styles.input, styles.textArea]}
-            value={instructions}
-            onChangeText={text => setInstructions(text.toUpperCase())}
-            onFocus={() =>
-              handleFocus(
-                'instructions',
-                instructions,
-                setInstructions,
-                setOriginalInstructions,
-              )
-            }
-            onBlur={() =>
-              handleBlur(
-                instructions,
-                originalInstructions,
-                setInstructions,
-                setOriginalInstructions,
-                false,
-              )
-            }
-            placeholder="e.g., Take with food"
-            placeholderTextColor="#999"
-            multiline
-            numberOfLines={3}
-          />
-        </View>
-
-        {/* Raw OCR Text */}
-        <View style={styles.rawTextContainer}>
-          <Text style={styles.rawTextLabel}>Raw OCR Text:</Text>
-          <Text style={styles.rawText}>{rawOcrText}</Text>
-        </View>
-
-        {/* Continue Button */}
-        <TouchableOpacity 
-          style={[styles.continueButton, isSaving && styles.continueButtonDisabled]} 
-          onPress={handleContinue}
-          disabled={isSaving}
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView 
+          style={{ flex: 1 }} 
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
         >
-          {isSaving ? (
-            <>
-              <ActivityIndicator size="small" color="white" style={{ marginRight: 8 }} />
-              <Text style={styles.continueButtonText}>Saving...</Text>
-            </>
-          ) : (
-            <>
-              <Text style={styles.continueButtonText}>
-                {editMode ? 'Update Schedule' : 'Continue to Schedule'}
-              </Text>
-              <Icon name="arrow-forward" size={20} color="white" />
-            </>
-          )}
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+          {/* Header with Background */}
+          <View style={[styles.headerGradient, { backgroundColor: colors.primary }]}>
+            {/* Back Button */}
+            <TouchableOpacity 
+              style={styles.backButton}
+              onPress={() => navigation.goBack()}
+              disabled={isSaving}
+            >
+              <Icon name="chevron-left" size={28} color="#FFFFFF" />
+            </TouchableOpacity>
+
+            {/* Header Icon */}
+            <View style={styles.iconContainer}>
+              <View style={styles.iconCircle}>
+                <Icon name={editMode ? "edit" : "document-scanner"} size={40} color="#FFFFFF" />
+              </View>
+            </View>
+
+            {/* Confidence Badge */}
+            {confidenceValue > 0 && (
+              <View style={[styles.confidenceBadge, { backgroundColor: confidenceColor }]}>
+                <Icon name="check-circle" size={14} color="#FFFFFF" />
+                <Text style={styles.confidenceBadgeText}>{confidenceValue.toFixed(0)}%</Text>
+              </View>
+            )}
+          </View>
+
+          {/* Form Content */}
+          <View style={styles.formContainer}>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>
+              {editMode ? 'Edit Medication' : 'Review Medication'}
+            </Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+              {editMode
+                ? 'Update the medication information below'
+                : 'Verify and edit the extracted information'}
+            </Text>
+
+            {/* Captured Image Preview (if exists) */}
+            {imageUri ? (
+              <View style={[styles.imagePreview, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+                <Image source={{ uri: imageUri }} style={styles.previewImage} resizeMode="contain" />
+              </View>
+            ) : null}
+
+            {/* Required Fields Section */}
+            <Text style={[styles.fieldSectionTitle, { color: colors.text }]}>Required Information</Text>
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Medication Name</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
+              value={drugName}
+              onChangeText={text => setDrugName(text.toUpperCase())}
+              onFocus={() =>
+                handleFocus('drugName', drugName, setDrugName, setOriginalDrugName)
+              }
+              onBlur={() =>
+                handleBlur(
+                  drugName,
+                  originalDrugName,
+                  setDrugName,
+                  setOriginalDrugName,
+                  true,
+                )
+              }
+              placeholder="e.g., Lisinopril"
+              placeholderTextColor={colors.textSecondary}
+            />
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Strength</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
+              value={strength}
+              onChangeText={text => {
+                const filtered = text.replace(/[^0-9a-zA-Z.]/g, '').toUpperCase();
+                setStrength(filtered);
+              }}
+              onFocus={() =>
+                handleFocus('strength', strength, setStrength, setOriginalStrength)
+              }
+              onBlur={() => {
+                let finalValue = strength.trim();
+                if (finalValue && !finalValue.endsWith('MG')) {
+                  finalValue = finalValue + 'MG';
+                  setStrength(finalValue);
+                }
+                handleBlur(
+                  finalValue || strength,
+                  originalStrength,
+                  setStrength,
+                  setOriginalStrength,
+                  true,
+                );
+              }}
+              placeholder="e.g., 10MG"
+              placeholderTextColor={colors.textSecondary}
+              keyboardType="default"
+            />
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Dosage</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
+              value={dosage}
+              onChangeText={text => setDosage(text.toUpperCase())}
+              onFocus={() =>
+                handleFocus('dosage', dosage, setDosage, setOriginalDosage)
+              }
+              onBlur={() =>
+                handleBlur(
+                  dosage,
+                  originalDosage,
+                  setDosage,
+                  setOriginalDosage,
+                  true,
+                )
+              }
+              placeholder="e.g., 1 tablet"
+              placeholderTextColor={colors.textSecondary}
+            />
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Frequency</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
+              value={frequency}
+              onChangeText={text => setFrequency(text.toUpperCase())}
+              onFocus={() =>
+                handleFocus('frequency', frequency, setFrequency, setOriginalFrequency)
+              }
+              onBlur={() =>
+                handleBlur(
+                  frequency,
+                  originalFrequency,
+                  setFrequency,
+                  setOriginalFrequency,
+                  true,
+                )
+              }
+              placeholder="e.g., Once daily"
+              placeholderTextColor={colors.textSecondary}
+            />
+
+            {/* Optional Fields Section */}
+            <Text style={[styles.fieldSectionTitle, { color: colors.text, marginTop: 24 }]}>Optional Information</Text>
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>RX Number</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
+              value={rxNumber}
+              onChangeText={handleRxNumberChange}
+              onFocus={() =>
+                handleFocus('rxNumber', rxNumber, setRxNumber, setOriginalRxNumber)
+              }
+              onBlur={() =>
+                handleBlur(
+                  rxNumber,
+                  originalRxNumber,
+                  setRxNumber,
+                  setOriginalRxNumber,
+                  false,
+                )
+              }
+              placeholder="e.g., 1234567-10613"
+              placeholderTextColor={colors.textSecondary}
+              keyboardType="numeric"
+              maxLength={13}
+            />
+
+            <View style={styles.rowInputs}>
+              <View style={styles.halfInput}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Quantity</Text>
+                <TextInput
+                  style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
+                  value={quantity}
+                  onChangeText={setQuantity}
+                  onFocus={() =>
+                    handleFocus('quantity', quantity, setQuantity, setOriginalQuantity)
+                  }
+                  onBlur={() =>
+                    handleBlur(
+                      quantity,
+                      originalQuantity,
+                      setQuantity,
+                      setOriginalQuantity,
+                      false,
+                    )
+                  }
+                  placeholder="e.g., 30"
+                  placeholderTextColor={colors.textSecondary}
+                  keyboardType="numeric"
+                />
+              </View>
+              <View style={styles.halfInput}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Refills</Text>
+                <TextInput
+                  style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
+                  value={refills}
+                  onChangeText={setRefills}
+                  onFocus={() =>
+                    handleFocus('refills', refills, setRefills, setOriginalRefills)
+                  }
+                  onBlur={() =>
+                    handleBlur(
+                      refills,
+                      originalRefills,
+                      setRefills,
+                      setOriginalRefills,
+                      false,
+                    )
+                  }
+                  placeholder="e.g., 3"
+                  placeholderTextColor={colors.textSecondary}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Refill Before Date</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
+              value={refillsBeforeDate}
+              onChangeText={handleDateChange}
+              onFocus={() =>
+                handleFocus(
+                  'refillsBeforeDate',
+                  refillsBeforeDate,
+                  setRefillsBeforeDate,
+                  setOriginalRefillsBeforeDate,
+                )
+              }
+              onBlur={() =>
+                handleBlur(
+                  refillsBeforeDate,
+                  originalRefillsBeforeDate,
+                  setRefillsBeforeDate,
+                  setOriginalRefillsBeforeDate,
+                  false,
+                )
+              }
+              placeholder="MM/DD/YY"
+              placeholderTextColor={colors.textSecondary}
+              keyboardType="numeric"
+              maxLength={8}
+            />
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Duration</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
+              value={duration}
+              onChangeText={text => setDuration(text.toUpperCase())}
+              onFocus={() =>
+                handleFocus('duration', duration, setDuration, setOriginalDuration)
+              }
+              onBlur={() =>
+                handleBlur(
+                  duration,
+                  originalDuration,
+                  setDuration,
+                  setOriginalDuration,
+                  false,
+                )
+              }
+              placeholder="e.g., 30 days"
+              placeholderTextColor={colors.textSecondary}
+            />
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Pharmacy</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
+              value={pharmacy}
+              onChangeText={text => setPharmacy(text.toUpperCase())}
+              onFocus={() =>
+                handleFocus('pharmacy', pharmacy, setPharmacy, setOriginalPharmacy)
+              }
+              onBlur={() =>
+                handleBlur(
+                  pharmacy,
+                  originalPharmacy,
+                  setPharmacy,
+                  setOriginalPharmacy,
+                  false,
+                )
+              }
+              placeholder="e.g., CVS Pharmacy"
+              placeholderTextColor={colors.textSecondary}
+            />
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Pharmacy Phone</Text>
+            <TextInput
+              style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
+              value={pharmacyPhone}
+              onChangeText={handlePhoneChange}
+              onFocus={() =>
+                handleFocus(
+                  'pharmacyPhone',
+                  pharmacyPhone,
+                  setPharmacyPhone,
+                  setOriginalPharmacyPhone,
+                )
+              }
+              onBlur={() =>
+                handleBlur(
+                  pharmacyPhone,
+                  originalPharmacyPhone,
+                  setPharmacyPhone,
+                  setOriginalPharmacyPhone,
+                  false,
+                )
+              }
+              placeholder="(555) 123-4567"
+              placeholderTextColor={colors.textSecondary}
+              keyboardType="phone-pad"
+              maxLength={14}
+            />
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Instructions</Text>
+            <TextInput
+              style={[styles.input, styles.textArea, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
+              value={instructions}
+              onChangeText={text => setInstructions(text.toUpperCase())}
+              onFocus={() =>
+                handleFocus(
+                  'instructions',
+                  instructions,
+                  setInstructions,
+                  setOriginalInstructions,
+                )
+              }
+              onBlur={() =>
+                handleBlur(
+                  instructions,
+                  originalInstructions,
+                  setInstructions,
+                  setOriginalInstructions,
+                  false,
+                )
+              }
+              placeholder="Additional instructions..."
+              placeholderTextColor={colors.textSecondary}
+              multiline
+              numberOfLines={3}
+            />
+
+            {/* Raw OCR Text (collapsible) */}
+            {rawOcrText ? (
+              <View style={[styles.rawTextContainer, { backgroundColor: isDark ? colors.surface : '#F9F9F9', borderColor: colors.border }]}>
+                <Text style={[styles.rawTextLabel, { color: colors.textSecondary }]}>Raw OCR Text</Text>
+                <Text style={[styles.rawText, { color: colors.textSecondary }]} numberOfLines={4}>{rawOcrText}</Text>
+              </View>
+            ) : null}
+
+            {/* Continue Button */}
+            <TouchableOpacity 
+              style={[styles.continueButton, { backgroundColor: colors.primary }, isSaving && styles.continueButtonDisabled]} 
+              onPress={handleContinue}
+              disabled={isSaving}
+            >
+              {isSaving ? (
+                <ActivityIndicator color="white" />
+              ) : (
+                <>
+                  <Text style={styles.continueButtonText}>
+                    {editMode ? 'Update Schedule' : 'Continue to Schedule'}
+                  </Text>
+                  <Icon name="arrow-forward" size={20} color="white" />
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5',
   },
-  content: {
-    padding: 20,
-  },
-  imageContainer: {
-    backgroundColor: 'white',
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 20,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  image: {
-    width: '100%',
+  headerGradient: {
     height: 200,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderBottomLeftRadius: 30,
+    borderBottomRightRadius: 30,
   },
-  confidenceContainer: {
+  backButton: {
+    position: 'absolute',
+    top: Platform.OS === 'ios' ? 56 : 40,
+    left: 16,
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  iconContainer: {
+    position: 'relative',
+  },
+  iconCircle: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
+  },
+  confidenceBadge: {
+    position: 'absolute',
+    top: Platform.OS === 'ios' ? 56 : 40,
+    right: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
-    padding: 10,
-    backgroundColor: 'white',
-    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    gap: 4,
   },
-  confidenceText: {
-    fontSize: 16,
+  confidenceBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 12,
     fontWeight: '600',
-    marginLeft: 8,
+  },
+  formContainer: {
+    flex: 1,
+    padding: 24,
   },
   sectionTitle: {
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: 'bold',
-    color: '#333',
-    marginBottom: 5,
+    marginBottom: 4,
   },
   subtitle: {
     fontSize: 14,
-    color: '#666',
     marginBottom: 20,
   },
-  inputGroup: {
-    marginBottom: 20,
-  },
-  label: {
+  fieldSectionTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    marginBottom: 16,
+    marginTop: 8,
+  },
+  imagePreview: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 8,
+    marginBottom: 20,
+    alignItems: 'center',
+  },
+  previewImage: {
+    width: '100%',
+    height: 120,
+    borderRadius: 8,
+  },
+  label: {
+    fontSize: 14,
     marginBottom: 8,
   },
-  required: {
-    color: '#FF3B30',
-  },
   input: {
-    backgroundColor: 'white',
     borderWidth: 1,
-    borderColor: '#DDD',
     borderRadius: 8,
-    padding: 12,
+    padding: 14,
     fontSize: 16,
-    color: '#333',
+    marginBottom: 16,
   },
   textArea: {
     height: 80,
     textAlignVertical: 'top',
   },
+  rowInputs: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  halfInput: {
+    flex: 1,
+  },
   rawTextContainer: {
-    backgroundColor: '#F9F9F9',
     borderRadius: 8,
-    padding: 15,
+    padding: 12,
     marginBottom: 20,
+    marginTop: 8,
     borderWidth: 1,
-    borderColor: '#E0E0E0',
   },
   rawTextLabel: {
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
-    color: '#666',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   rawText: {
-    fontSize: 12,
-    color: '#888',
-    lineHeight: 18,
+    fontSize: 11,
+    lineHeight: 16,
   },
   continueButton: {
-    backgroundColor: '#007AFF',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 16,
-    borderRadius: 10,
-    marginBottom: 30,
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+    borderRadius: 25,
+    marginTop: 8,
+    marginBottom: 40,
   },
   continueButtonDisabled: {
-    backgroundColor: '#999',
+    opacity: 0.6,
   },
   continueButtonText: {
-    color: 'white',
-    fontSize: 18,
+    color: '#FFFFFF',
+    fontSize: 16,
     fontWeight: '600',
     marginRight: 8,
   },

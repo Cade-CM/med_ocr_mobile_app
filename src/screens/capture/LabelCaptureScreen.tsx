@@ -16,10 +16,12 @@ import * as ImagePicker from 'expo-image-picker';
 import {getOCRConfig} from '@config/ocr';
 import {OCRService} from '@services/OCRService';
 import {MLKitOCRService} from '@services/MLKitOCRService';
+import {useTheme} from '../../context/ThemeContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LabelCapture'>;
 
 const LabelCaptureScreen: React.FC<Props> = ({navigation}) => {
+  const {colors} = useTheme();
   const [facing, setFacing] = useState<CameraType>('back');
   const [permission, requestPermission] = useCameraPermissions();
   const [mediaPermission, requestMediaPermission] = MediaLibrary.usePermissions();
@@ -32,22 +34,22 @@ const LabelCaptureScreen: React.FC<Props> = ({navigation}) => {
   // Request permissions
   if (!permission || !mediaPermission) {
     return (
-      <View style={styles.container}>
-        <ActivityIndicator size="large" color="#007AFF" />
-        <Text style={styles.loadingText}>Loading camera...</Text>
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Loading camera...</Text>
       </View>
     );
   }
 
   if (!permission.granted) {
     return (
-      <View style={styles.permissionContainer}>
-        <MaterialIcons name="camera-alt" size={80} color="#CCC" />
-        <Text style={styles.permissionTitle}>Camera Access Required</Text>
-        <Text style={styles.permissionText}>
+      <View style={[styles.permissionContainer, { backgroundColor: colors.background }]}>
+        <MaterialIcons name="camera-alt" size={80} color={colors.textSecondary} />
+        <Text style={[styles.permissionTitle, { color: colors.text }]}>Camera Access Required</Text>
+        <Text style={[styles.permissionText, { color: colors.textSecondary }]}>
           This app needs camera access to scan prescription labels
         </Text>
-        <TouchableOpacity style={styles.permissionButton} onPress={requestPermission}>
+        <TouchableOpacity style={[styles.permissionButton, { backgroundColor: colors.primary }]} onPress={requestPermission}>
           <Text style={styles.permissionButtonText}>Grant Permission</Text>
         </TouchableOpacity>
       </View>
@@ -271,10 +273,10 @@ const LabelCaptureScreen: React.FC<Props> = ({navigation}) => {
         {/* Center frame guide */}
         <View style={styles.centerContainer}>
           <View style={styles.frameGuide}>
-            <View style={[styles.corner, styles.topLeft]} />
-            <View style={[styles.corner, styles.topRight]} />
-            <View style={[styles.corner, styles.bottomLeft]} />
-            <View style={[styles.corner, styles.bottomRight]} />
+            <View style={[styles.corner, styles.topLeft, { borderColor: colors.primary }]} />
+            <View style={[styles.corner, styles.topRight, { borderColor: colors.primary }]} />
+            <View style={[styles.corner, styles.bottomLeft, { borderColor: colors.primary }]} />
+            <View style={[styles.corner, styles.bottomRight, { borderColor: colors.primary }]} />
           </View>
         </View>
 
@@ -291,7 +293,7 @@ const LabelCaptureScreen: React.FC<Props> = ({navigation}) => {
                 <MaterialIcons name="remove" size={20} color="white" />
               </TouchableOpacity>
               <View style={styles.sliderTrack}>
-                <View style={[styles.sliderFill, { width: `${zoom * 100}%` }]} />
+                <View style={[styles.sliderFill, { width: `${zoom * 100}%`, backgroundColor: colors.primary }]} />
               </View>
               <TouchableOpacity
                 style={styles.zoomButton}
@@ -336,9 +338,9 @@ const LabelCaptureScreen: React.FC<Props> = ({navigation}) => {
               disabled={isProcessing}
             >
               {isProcessing ? (
-                <ActivityIndicator size="large" color="#007AFF" />
+                <ActivityIndicator size="large" color={colors.primary} />
               ) : (
-                <View style={styles.captureButtonInner} />
+                <View style={[styles.captureButtonInner, { borderColor: colors.primary }]} />
               )}
             </TouchableOpacity>
 
@@ -385,7 +387,7 @@ const LabelCaptureScreen: React.FC<Props> = ({navigation}) => {
       {/* Processing overlay */}
       {isProcessing && (
         <View style={styles.processingOverlay}>
-          <ActivityIndicator size="large" color="#007AFF" />
+          <ActivityIndicator size="large" color={colors.primary} />
           <Text style={styles.processingText}>
             {processingStatus || 'Processing image...'}
           </Text>

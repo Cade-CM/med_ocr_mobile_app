@@ -14,6 +14,8 @@ import { SchedulingService } from '@services/SchedulingService';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '@types';
+import { useTheme } from '../../context/ThemeContext';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type ViewType = 'daily' | 'weekly' | 'monthly';
@@ -23,11 +25,14 @@ const HOUR_HEIGHT = 60;
 
 const ScheduleCalendarScreen: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
+  const { colors, isDark } = useTheme();
+  const insets = useSafeAreaInsets();
   const [viewType, setViewType] = useState<ViewType>('daily');
   const [medications, setMedications] = useState<Medication[]>([]);
-  const [preferences, setPreferences] = useState<UserPreferences>(
-    SchedulingService.getDefaultPreferences()
-  );
+  const [preferences, setPreferences] = useState<UserPreferences>({
+    ...SchedulingService.getDefaultPreferences(),
+    use24HourTime: false, // Default to 12-hour time
+  });
   const [currentDate, setCurrentDate] = useState(new Date());
 
   useFocusEffect(
@@ -57,16 +62,55 @@ const ScheduleCalendarScreen: React.FC = () => {
     return slots;
   };
 
+  // Format time for display (12-hour or 24-hour based on preferences)
+  const formatTimeSlot = (timeSlot: string): string => {
+    const hour = parseInt(timeSlot.split(':')[0], 10);
+    if (preferences.use24HourTime) {
+      return timeSlot;
+    }
+    const ampm = hour >= 12 ? 'PM' : 'AM';
+    const displayHour = hour % 12 || 12;
+    return `${displayHour}:00 ${ampm}`;
+  };
+
+  // Go to today
+  const goToToday = () => {
+    setCurrentDate(new Date());
+  };
+
   const getMedicationsForTime = (timeSlot: string) => {
     const medList = Array.isArray(medications) ? medications : [];
+    const slotHour = parseInt(timeSlot.split(':')[0]);
+    const currentDayOfWeek = currentDate.getDay(); // 0=Sunday, 1=Monday, ..., 6=Saturday
+    
     return medList.filter((med) => {
+      // Check if medication is scheduled for this day of week
+      if (med.reminderDays && med.reminderDays.length > 0) {
+        if (!med.reminderDays.includes(currentDayOfWeek)) {
+          return false; // Not scheduled for this day
+        }
+      }
+      
       const times = Array.isArray(med.reminderTimes) ? med.reminderTimes : [];
       if (times.length === 0) return false;
-      return med.reminderTimes.some((time) => {
-        const timeDate = new Date(time);
-        const timeStr = `${timeDate.getHours().toString().padStart(2, '0')}:${timeDate.getMinutes().toString().padStart(2, '0')}`;
-        const medHour = parseInt(timeStr.split(':')[0]);
-        const slotHour = parseInt(timeSlot.split(':')[0]);
+      
+      return times.some((time) => {
+        // Handle both string times ("08:00") and Date objects
+        let medHour: number;
+        if (typeof time === 'string') {
+          // String format like "08:00" or "14:30"
+          medHour = parseInt(time.split(':')[0], 10);
+        } else if (time instanceof Date) {
+          medHour = time.getHours();
+        } else {
+          // Try parsing as Date
+          const timeDate = new Date(time);
+          if (!isNaN(timeDate.getTime())) {
+            medHour = timeDate.getHours();
+          } else {
+            return false;
+          }
+        }
         return medHour === slotHour;
       });
     });
@@ -94,9 +138,22 @@ const ScheduleCalendarScreen: React.FC = () => {
   };
 
   const getMedicationsForDate = (date: Date) => {
-    // For now, return all active medications
-    // You could filter by date-specific rules later
-    return medications;
+    const dayOfWeek = date.getDay(); // 0=Sunday, 1=Monday, ..., 6=Saturday
+    
+    return medications.filter((med) => {
+      // Check if medication is scheduled for this day of week
+      if (med.reminderDays && med.reminderDays.length > 0) {
+        return med.reminderDays.includes(dayOfWeek);
+      }
+      // If no reminderDays set, show every day
+      return true;
+    });
+  };
+
+  // Navigate to daily view for a specific date
+  const navigateToDailyView = (date: Date) => {
+    setCurrentDate(date);
+    setViewType('daily');
   };
 
   const changeDate = (direction: 'prev' | 'next') => {
@@ -125,33 +182,33 @@ const ScheduleCalendarScreen: React.FC = () => {
             const medsAtTime = getMedicationsForTime(timeSlot);
 
             return (
-              <View key={timeSlot} style={styles.timeSlotRow}>
+              <View key={timeSlot} style={[styles.timeSlotRow, { borderBottomColor: colors.border }]}>
                 <View style={styles.timeColumn}>
-                  <Text style={styles.timeText}>{timeSlot}</Text>
+                  <Text style={[styles.timeText, { color: colors.textSecondary }]}>{formatTimeSlot(timeSlot)}</Text>
                   {!isAwakeHours && (
-                    <MaterialIcons name="nightlight" size={16} color="#9E9E9E" />
+                    <MaterialIcons name="nightlight" size={16} color={colors.textSecondary} />
                   )}
                 </View>
                 <View
                   style={[
                     styles.eventColumn,
-                    !isAwakeHours && styles.sleepHours,
+                    !isAwakeHours && { backgroundColor: isDark ? colors.inputBackground : '#F9F9F9' },
                   ]}
                 >
                   {medsAtTime.map((med) => (
                     <TouchableOpacity
                       key={med.id}
-                      style={styles.medicationCard}
+                      style={[styles.medicationCard, { backgroundColor: colors.surface }]}
                       onPress={() =>
                         navigation.navigate('MedicationDetails', { medication: med })
                       }
                     >
-                      <View style={styles.medicationIcon}>
-                        <MaterialIcons name="medication" size={20} color="#007AFF" />
+                      <View style={[styles.medicationIcon, { backgroundColor: isDark ? `${colors.primary}20` : '#E8F4FF' }]}>
+                        <MaterialIcons name="medication" size={20} color={colors.primary} />
                       </View>
                       <View style={styles.medicationInfo}>
-                        <Text style={styles.medicationName}>{med.drugName}</Text>
-                        <Text style={styles.medicationDose}>
+                        <Text style={[styles.medicationName, { color: colors.text }]}>{med.drugName}</Text>
+                        <Text style={[styles.medicationDose, { color: colors.textSecondary }]}>
                           {med.dosage} • {med.frequency}
                         </Text>
                       </View>
@@ -162,21 +219,21 @@ const ScheduleCalendarScreen: React.FC = () => {
                   ))}
                   {/* Meal Time Indicators */}
                   {preferences.mealTimes?.breakfast === timeSlot && (
-                    <View style={styles.mealIndicator}>
+                    <View style={[styles.mealIndicator, { backgroundColor: isDark ? 'rgba(255, 107, 107, 0.2)' : '#FFF9E6' }]}>
                       <MaterialIcons name="free-breakfast" size={16} color="#FF6B6B" />
-                      <Text style={styles.mealText}>Breakfast</Text>
+                      <Text style={[styles.mealText, { color: colors.textSecondary }]}>Breakfast</Text>
                     </View>
                   )}
                   {preferences.mealTimes?.lunch === timeSlot && (
-                    <View style={styles.mealIndicator}>
+                    <View style={[styles.mealIndicator, { backgroundColor: isDark ? 'rgba(78, 205, 196, 0.2)' : '#E6FFF9' }]}>
                       <MaterialIcons name="lunch-dining" size={16} color="#4ECDC4" />
-                      <Text style={styles.mealText}>Lunch</Text>
+                      <Text style={[styles.mealText, { color: colors.textSecondary }]}>Lunch</Text>
                     </View>
                   )}
                   {preferences.mealTimes?.dinner === timeSlot && (
-                    <View style={styles.mealIndicator}>
+                    <View style={[styles.mealIndicator, { backgroundColor: isDark ? 'rgba(255, 179, 71, 0.2)' : '#FFF3E6' }]}>
                       <MaterialIcons name="dinner-dining" size={16} color="#FFB347" />
-                      <Text style={styles.mealText}>Dinner</Text>
+                      <Text style={[styles.mealText, { color: colors.textSecondary }]}>Dinner</Text>
                     </View>
                   )}
                 </View>
@@ -214,33 +271,36 @@ const ScheduleCalendarScreen: React.FC = () => {
           return (
             <View
               key={index}
-              style={[styles.weekDayCard, isToday && styles.todayCard]}
+              style={[styles.weekDayCard, { backgroundColor: colors.surface }, isToday && { borderColor: colors.primary, borderWidth: 2 }]}
             >
-              <View style={styles.weekDayHeader}>
-                <Text style={[styles.weekDayName, isToday && styles.todayText]}>
+              <TouchableOpacity 
+                style={[styles.weekDayHeader, { borderBottomColor: colors.border }]}
+                onPress={() => navigateToDailyView(day)}
+              >
+                <Text style={[styles.weekDayName, { color: colors.textSecondary }, isToday && { color: colors.primary }]}>
                   {getDayOfWeek(day).substring(0, 3)}
                 </Text>
-                <Text style={[styles.weekDayDate, isToday && styles.todayText]}>
+                <Text style={[styles.weekDayDate, { color: colors.text }, isToday && { color: colors.primary }]}>
                   {day.getDate()}
                 </Text>
-              </View>
+              </TouchableOpacity>
               <ScrollView style={styles.weekDayMeds}>
                 {dayMeds.map((med) => (
                   <TouchableOpacity
                     key={med.id}
-                    style={styles.weekMedicationItem}
+                    style={[styles.weekMedicationItem, { backgroundColor: isDark ? colors.inputBackground : '#F5F5F5' }]}
                     onPress={() =>
                       navigation.navigate('MedicationDetails', { medication: med })
                     }
                   >
-                    <View style={styles.weekMedIcon}>
-                      <MaterialIcons name="medication" size={16} color="#007AFF" />
+                    <View style={[styles.weekMedIcon, { backgroundColor: isDark ? `${colors.primary}20` : '#E8F4FF' }]}>
+                      <MaterialIcons name="medication" size={16} color={colors.primary} />
                     </View>
-                    <Text style={styles.weekMedName} numberOfLines={2}>
+                    <Text style={[styles.weekMedName, { color: colors.text }]} numberOfLines={2}>
                       {med.drugName}
                     </Text>
                     {Array.isArray(med.reminderTimes) && med.reminderTimes.length > 0 && (
-                      <View style={styles.doseBadge}>
+                      <View style={[styles.doseBadge, { backgroundColor: colors.primary }]}>
                         <Text style={styles.doseBadgeText}>
                           {Array.isArray(med.reminderTimes) ? med.reminderTimes.length : 0}x
                         </Text>
@@ -289,7 +349,7 @@ const ScheduleCalendarScreen: React.FC = () => {
           {/* Day headers */}
           <View style={styles.monthDayHeaders}>
             {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
-              <Text key={day} style={styles.monthDayHeader}>
+              <Text key={day} style={[styles.monthDayHeader, { color: colors.textSecondary }]}>
                 {day}
               </Text>
             ))}
@@ -300,7 +360,7 @@ const ScheduleCalendarScreen: React.FC = () => {
             <View key={weekIndex} style={styles.monthWeekRow}>
               {week.map((day, dayIndex) => {
                 if (!day) {
-                  return <View key={dayIndex} style={styles.monthDayCell} />;
+                  return <View key={dayIndex} style={[styles.monthDayCell, { backgroundColor: colors.surface }]} />;
                 }
 
                 const date = new Date(
@@ -316,7 +376,8 @@ const ScheduleCalendarScreen: React.FC = () => {
                     key={dayIndex}
                     style={[
                       styles.monthDayCell,
-                      isToday && styles.monthTodayCell,
+                      { backgroundColor: colors.surface },
+                      isToday && { backgroundColor: isDark ? `${colors.primary}20` : '#E8F4FF', borderWidth: 2, borderColor: colors.primary },
                     ]}
                     onPress={() => {
                       setCurrentDate(date);
@@ -326,13 +387,14 @@ const ScheduleCalendarScreen: React.FC = () => {
                     <Text
                       style={[
                         styles.monthDayNumber,
-                        isToday && styles.monthTodayNumber,
+                        { color: colors.text },
+                        isToday && { color: colors.primary },
                       ]}
                     >
                       {day}
                     </Text>
                     {Array.isArray(dayMeds) && dayMeds.length > 0 && (
-                      <View style={styles.monthMedIndicator}>
+                      <View style={[styles.monthMedIndicator, { backgroundColor: colors.primary }]}>
                         <Text style={styles.monthMedCount}>{Array.isArray(dayMeds) ? dayMeds.length : 0}</Text>
                       </View>
                     )}
@@ -347,42 +409,52 @@ const ScheduleCalendarScreen: React.FC = () => {
   };
 
   const getDateRangeText = () => {
+    const isToday = currentDate.toDateString() === new Date().toDateString();
     if (viewType === 'daily') {
-      return `${getDayOfWeek(currentDate)}, ${getMonthName(currentDate)} ${currentDate.getDate()}`;
+      const todayLabel = isToday ? ' (Today)' : '';
+      return `${getDayOfWeek(currentDate)}, ${getMonthName(currentDate)} ${currentDate.getDate()}, ${currentDate.getFullYear()}${todayLabel}`;
     } else if (viewType === 'weekly') {
       const startOfWeek = new Date(currentDate);
       startOfWeek.setDate(currentDate.getDate() - currentDate.getDay());
       const endOfWeek = new Date(startOfWeek);
       endOfWeek.setDate(startOfWeek.getDate() + 6);
-      return `${getMonthName(startOfWeek)} ${startOfWeek.getDate()} - ${getMonthName(endOfWeek)} ${endOfWeek.getDate()}`;
+      return `${getMonthName(startOfWeek)} ${startOfWeek.getDate()} - ${getMonthName(endOfWeek)} ${endOfWeek.getDate()}, ${endOfWeek.getFullYear()}`;
     } else {
       return `${getMonthName(currentDate)} ${currentDate.getFullYear()}`;
     }
   };
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      {/* Page Header */}
+      <View style={[styles.pageHeader, { backgroundColor: colors.surface, borderBottomColor: colors.border, paddingTop: insets.top }]}>
+        <View style={styles.headerPlaceholder} />
+        <Text style={[styles.pageHeaderTitle, { color: colors.text }]}>Schedule</Text>
+        <View style={styles.headerPlaceholder} />
+      </View>
+      
+      {/* Controls Header */}
+      <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
         <View style={styles.headerTop}>
           <TouchableOpacity
-            style={styles.editScheduleButton}
+            style={[styles.editScheduleButton, { backgroundColor: isDark ? `${colors.primary}20` : '#E8F4FF' }]}
             onPress={handleEditSchedule}
           >
-            <MaterialIcons name="access-time" size={20} color="#007AFF" />
-            <Text style={styles.editScheduleText}>Edit Schedule</Text>
+            <MaterialIcons name="access-time" size={20} color={colors.primary} />
+            <Text style={[styles.editScheduleText, { color: colors.primary }]}>Edit Schedule</Text>
           </TouchableOpacity>
         </View>
 
         {/* View Type Selector */}
         <View style={styles.viewSelector}>
           <TouchableOpacity
-            style={[styles.viewButton, viewType === 'daily' && styles.viewButtonActive]}
+            style={[styles.viewButton, { backgroundColor: isDark ? colors.inputBackground : '#F5F5F5' }, viewType === 'daily' && { backgroundColor: colors.primary }]}
             onPress={() => setViewType('daily')}
           >
             <Text
               style={[
                 styles.viewButtonText,
+                { color: colors.textSecondary },
                 viewType === 'daily' && styles.viewButtonTextActive,
               ]}
             >
@@ -390,12 +462,13 @@ const ScheduleCalendarScreen: React.FC = () => {
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.viewButton, viewType === 'weekly' && styles.viewButtonActive]}
+            style={[styles.viewButton, { backgroundColor: isDark ? colors.inputBackground : '#F5F5F5' }, viewType === 'weekly' && { backgroundColor: colors.primary }]}
             onPress={() => setViewType('weekly')}
           >
             <Text
               style={[
                 styles.viewButtonText,
+                { color: colors.textSecondary },
                 viewType === 'weekly' && styles.viewButtonTextActive,
               ]}
             >
@@ -403,12 +476,13 @@ const ScheduleCalendarScreen: React.FC = () => {
             </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.viewButton, viewType === 'monthly' && styles.viewButtonActive]}
+            style={[styles.viewButton, { backgroundColor: isDark ? colors.inputBackground : '#F5F5F5' }, viewType === 'monthly' && { backgroundColor: colors.primary }]}
             onPress={() => setViewType('monthly')}
           >
             <Text
               style={[
                 styles.viewButtonText,
+                { color: colors.textSecondary },
                 viewType === 'monthly' && styles.viewButtonTextActive,
               ]}
             >
@@ -423,14 +497,16 @@ const ScheduleCalendarScreen: React.FC = () => {
             style={styles.navButton}
             onPress={() => changeDate('prev')}
           >
-            <MaterialIcons name="chevron-left" size={28} color="#007AFF" />
+            <MaterialIcons name="chevron-left" size={28} color={colors.primary} />
           </TouchableOpacity>
-          <Text style={styles.dateRangeText}>{getDateRangeText()}</Text>
+          <TouchableOpacity onPress={goToToday}>
+            <Text style={[styles.dateRangeText, { color: colors.text }]}>{getDateRangeText()}</Text>
+          </TouchableOpacity>
           <TouchableOpacity
             style={styles.navButton}
             onPress={() => changeDate('next')}
           >
-            <MaterialIcons name="chevron-right" size={28} color="#007AFF" />
+            <MaterialIcons name="chevron-right" size={28} color={colors.primary} />
           </TouchableOpacity>
         </View>
       </View>
@@ -446,14 +522,26 @@ const ScheduleCalendarScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5',
+  },
+  pageHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+  },
+  headerPlaceholder: {
+    width: 40,
+  },
+  pageHeaderTitle: {
+    fontSize: 18,
+    fontWeight: '600',
   },
   header: {
-    backgroundColor: 'white',
     paddingTop: 15,
     paddingBottom: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#E0E0E0',
   },
   headerTop: {
     flexDirection: 'row',

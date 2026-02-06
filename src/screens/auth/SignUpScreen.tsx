@@ -16,13 +16,19 @@ import { RootStackParamList } from '@types';
 import { MaterialIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { signupUser, UserResponse } from '@services/BackendService';
+import { signInWithGoogle } from '@services/OAuthService';
 import { supabase } from '@config/supabase';
 import { authStyles as styles } from '../../styles/authStyles';
+import { useTheme } from '../../context/ThemeContext';
+
+// Google OAuth is enabled - configured in Supabase Dashboard
+const GOOGLE_OAUTH_ENABLED = true;
 
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SignUp'>;
 
 const SignUpScreen: React.FC<Props> = ({ navigation }) => {
+  const { colors, isDark } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -31,40 +37,47 @@ const SignUpScreen: React.FC<Props> = ({ navigation }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [timeoutError, setTimeoutError] = useState(false);
 
-
-    // Google Sign-In logic temporarily disabled due to syntax errors
-    // const handleGoogleSignIn = async () => {
-    //   setIsLoading(true);
-    //   try {
-    //     await GoogleSignin.hasPlayServices();
-    //     const userInfo = await GoogleSignin.signIn();
-    //     // Extract user data
-    //     const user = userInfo.data?.user;
-    //     if (!user) {
-    //       throw new Error('No user data received');
-    //     }
-    //     // Save authentication info
-    //     await AsyncStorage.setItem('isLoggedIn', 'true');
-    //     await AsyncStorage.setItem('authMethod', 'google');
-    //     // Register user with de-identified ID (will complete profile next)
-    //     const userId = await StorageService.registerUser(user.email, '', '');
-    //     console.log('Google Sign-In successful, user ID generated:', userId);
-    //     // Navigate to profile setup to collect full name and demographics
-    //     navigation.replace('ProfileSetup', { email: user.email, authMethod: 'google' });
-    //   } catch (error: any) {
-    //     console.error('Google Sign-In error:', error);
-    //     if (error.code === statusCodes.SIGN_IN_CANCELLED) {
-    //       Alert.alert('Cancelled', 'Google Sign-In was cancelled');
-    //     } else if (error.code === statusCodes.IN_PROGRESS) {
-    //       Alert.alert('In Progress', 'Sign-In is already in progress');
-    //     } else if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
-    //       Alert.alert('Error', 'Google Play Services not available');
-    //     } else {
-    //       Alert.alert('Error', 'Failed to sign in with Google. Please try again.');
-    //     }
-    //   }
-    //   setIsLoading(false);
-    // };
+  // Google OAuth sign-up (uses same flow as sign-in - Supabase creates new users automatically)
+  const handleGoogleSignUp = async () => {
+    setIsLoading(true);
+    try {
+      const result = await signInWithGoogle();
+      
+      if (result.success && result.user) {
+        // OAuth successful - session is already set by Supabase
+        await AsyncStorage.setItem('isLoggedIn', 'true');
+        await AsyncStorage.setItem('authMethod', 'google');
+        
+        // Check if user has completed their profile
+        // Profile data is in users table, not user_profiles
+        const { data: profile } = await supabase
+          .from('users')
+          .select('first_name, last_name')
+          .eq('user_key', result.user.id)
+          .single();
+        
+        if (profile?.first_name && profile?.last_name) {
+          // Profile already exists - go to Home
+          navigation.replace('Home');
+        } else {
+          // New user or incomplete profile - go to ProfileSetup
+          navigation.replace('ProfileSetup', { 
+            email: result.user.email || '', 
+            authMethod: 'google' 
+          });
+        }
+      } else {
+        if (result.error !== 'Sign-in cancelled') {
+          Alert.alert('Sign-Up Failed', result.error || 'Failed to sign up with Google');
+        }
+      }
+    } catch (error: any) {
+      console.error('Google Sign-Up error:', error);
+      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleSignUp = async () => {
       if (!email.trim()) {
@@ -143,23 +156,9 @@ const SignUpScreen: React.FC<Props> = ({ navigation }) => {
       }
   };
 
-  const handleAppleSignIn = async () => {
-    setIsLoading(true);
-    try {
-      // TODO: Implement Apple Sign-In
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      Alert.alert('Coming Soon', 'Apple Sign-In will be available soon');
-    } catch (error) {
-      console.error('Apple Sign-In error:', error);
-      Alert.alert('Error', 'Failed to sign in with Apple');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={[styles.container, { backgroundColor: colors.background }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView 
@@ -171,26 +170,27 @@ const SignUpScreen: React.FC<Props> = ({ navigation }) => {
           <View style={styles.logoContainer}>
             <Image
               source={require('../../../assets/MedBuddyLogo.png')}
-              style={styles.logoImage}
+              style={[styles.logoImage, { tintColor: colors.primary }]}
             />
-            <Text style={styles.title}>MedBuddy</Text>
-            <Text style={styles.subtitle}>Create your account</Text>
+            <Text style={[styles.title, { color: colors.primary }]}>MedBuddy</Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Create your account</Text>
           </View>
 
           {/* Show loading spinner if signing up */}
           {isLoading && (
             <View style={{ alignItems: 'center', marginVertical: 16 }}>
-              <ActivityIndicator size="large" color="#007AFF" />
-              <Text style={{ marginTop: 8 }}>Creating account...</Text>
+              <ActivityIndicator size="large" color={colors.primary} />
+              <Text style={{ marginTop: 8, color: colors.text }}>Creating account...</Text>
             </View>
           )}
 
           {/* Sign Up Form */}
-          <View style={styles.formContainer}>
-            <Text style={styles.label}>Email</Text>
+          <View style={[styles.formContainer, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.label, { color: colors.text }]}>Email</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, { backgroundColor: colors.inputBackground, borderColor: colors.border, color: colors.text }]}
               placeholder="Enter your email"
+              placeholderTextColor={colors.textSecondary}
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"
@@ -200,11 +200,12 @@ const SignUpScreen: React.FC<Props> = ({ navigation }) => {
               editable={!isLoading}
             />
 
-            <Text style={styles.label}>Password</Text>
-            <View style={styles.passwordContainer}>
+            <Text style={[styles.label, { color: colors.text }]}>Password</Text>
+            <View style={[styles.passwordContainer, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
               <TextInput
-                style={styles.passwordInput}
+                style={[styles.passwordInput, { color: colors.text }]}
                 placeholder="Enter your password"
+                placeholderTextColor={colors.textSecondary}
                 value={password}
                 onChangeText={setPassword}
                 secureTextEntry={!showPassword}
@@ -220,16 +221,17 @@ const SignUpScreen: React.FC<Props> = ({ navigation }) => {
                 <MaterialIcons
                   name={showPassword ? 'visibility' : 'visibility-off'}
                   size={24}
-                  color="#666"
+                  color={colors.textSecondary}
                 />
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.label}>Confirm Password</Text>
-            <View style={styles.passwordContainer}>
+            <Text style={[styles.label, { color: colors.text }]}>Confirm Password</Text>
+            <View style={[styles.passwordContainer, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
               <TextInput
-                style={styles.passwordInput}
+                style={[styles.passwordInput, { color: colors.text }]}
                 placeholder="Confirm your password"
+                placeholderTextColor={colors.textSecondary}
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
                 secureTextEntry={!showConfirmPassword}
@@ -246,13 +248,13 @@ const SignUpScreen: React.FC<Props> = ({ navigation }) => {
                 <MaterialIcons
                   name={showConfirmPassword ? 'visibility' : 'visibility-off'}
                   size={24}
-                  color="#666"
+                  color={colors.textSecondary}
                 />
               </TouchableOpacity>
             </View>
 
             <TouchableOpacity
-              style={[styles.primaryButton, isLoading && styles.disabledButton]}
+              style={[styles.primaryButton, { backgroundColor: colors.primary }, isLoading && styles.disabledButton]}
               onPress={handleSignUp}
               disabled={isLoading}
             >
@@ -261,49 +263,44 @@ const SignUpScreen: React.FC<Props> = ({ navigation }) => {
               </Text>
             </TouchableOpacity>
 
-            {/* Divider and Social Sign-In - Currently disabled */}
-            {/* <View style={styles.dividerContainer}>
-              <View style={styles.divider} />
-              <Text style={styles.dividerText}>or sign up with</Text>
-              <View style={styles.divider} />
-            </View>
-
-            <View style={styles.socialButtonsContainer}>
-              <TouchableOpacity
-                style={styles.socialButton}
-                onPress={handleGoogleSignIn}
-                disabled={isLoading}
-              >
-                <View style={[styles.socialCircle, styles.googleCircle]}>
-                  <Text style={styles.socialIconText}>G</Text>
+            {/* Divider and Social Sign-Up */}
+            {GOOGLE_OAUTH_ENABLED && (
+              <>
+                <View style={styles.dividerContainer}>
+                  <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                  <Text style={[styles.dividerText, { color: colors.textSecondary }]}>Or Sign Up With</Text>
+                  <View style={[styles.divider, { backgroundColor: colors.border }]} />
                 </View>
-              </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.socialButton}
-                onPress={handleAppleSignIn}
-                disabled={isLoading}
-              >
-                <View style={[styles.socialCircle, styles.appleCircle]}>
-                  <Text style={styles.socialIconText}>A</Text>
+                <View style={styles.socialButtonsContainer}>
+                  <TouchableOpacity
+                    style={styles.socialButton}
+                    onPress={handleGoogleSignUp}
+                    disabled={isLoading}
+                  >
+                    <View style={[styles.socialCircle, styles.googleCircle]}>
+                      <Text style={styles.socialIconText}>G</Text>
+                    </View>
+                    <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 4 }}>Google</Text>
+                  </TouchableOpacity>
                 </View>
-              </TouchableOpacity>
-            </View> */}
+              </>
+            )}
 
             {/* Toggle to Sign In */}
             <View style={styles.toggleContainer}>
-              <Text style={styles.toggleText}>Already have an account?</Text>
+              <Text style={[styles.toggleText, { color: colors.textSecondary }]}>Already have an account?</Text>
               <TouchableOpacity
                 onPress={() => navigation.navigate('Login')}
                 disabled={isLoading}
               >
-                <Text style={styles.toggleLink}>Sign In</Text>
+                <Text style={[styles.toggleLink, { color: colors.primary }]}>Sign In</Text>
               </TouchableOpacity>
             </View>
           </View>
 
           {/* Footer */}
-          <Text style={styles.footerText}>
+          <Text style={[styles.footerText, { color: colors.textSecondary }]}>
             Your information is stored securely
           </Text>
         </View>

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,16 +8,43 @@ import {
   Alert,
 } from 'react-native';
 import {NativeStackScreenProps} from '@react-navigation/native-stack';
-import {RootStackParamList} from '@types';
+import {RootStackParamList, Medication} from '@types';
 import { deleteMedication } from '@services/BackendService';
 import { StorageService } from '@services/StorageService';
+import { NotificationService } from '@services/notifications';
 import {SchedulingService} from '@services/SchedulingService';
 import {MaterialIcons as Icon} from '@expo/vector-icons';
+import { useTheme } from '../../context/ThemeContext';
+import { useFocusEffect } from '@react-navigation/native';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MedicationDetails'>;
 
 const MedicationDetailsScreen: React.FC<Props> = ({route, navigation}) => {
-  const {medication} = route.params;
+  const { colors, isDark } = useTheme();
+  const {medication: initialMedication} = route.params;
+  
+  // State to hold the freshest medication data
+  const [medication, setMedication] = useState<Medication>(initialMedication);
+
+  // Reload medication data from storage when screen is focused
+  useFocusEffect(
+    useCallback(() => {
+      const refreshMedication = async () => {
+        try {
+          const medications = await StorageService.getMedications();
+          const fresh = medications.find(
+            (m) => m.id === initialMedication.id || m.medication_key === (initialMedication as any).medication_key
+          );
+          if (fresh) {
+            setMedication(fresh);
+          }
+        } catch (error) {
+          console.error('Error refreshing medication:', error);
+        }
+      };
+      refreshMedication();
+    }, [initialMedication.id])
+  );
 
   // Allow access to backend-style snake_case fields
   const raw = medication as any;
@@ -37,7 +64,8 @@ const MedicationDetailsScreen: React.FC<Props> = ({route, navigation}) => {
   const medicationKey: string = medication.medication_key ?? raw.medication_key ?? '';
   const userKey: string = medication.user_key ?? raw.user_key ?? '';
   // Normalize reminderTimes (it might not exist on raw backend rows)
-  const reminderTimes: Date[] = Array.isArray(raw.reminderTimes)
+  // Can be string[] or Date[] - SchedulingService.formatTime handles both
+  const reminderTimes: (Date | string)[] = Array.isArray(raw.reminderTimes)
     ? raw.reminderTimes
     : [];
 
@@ -63,6 +91,8 @@ const MedicationDetailsScreen: React.FC<Props> = ({route, navigation}) => {
               const raw = medication as any;
               const identifier = raw.medication_key || medication.medication_key || medication.id;
               console.log('Deleting medication with identifier:', identifier);
+              // Cancel notifications for this medication
+              await NotificationService.cancelNotifications(medication.id);
               await deleteMedication(identifier);
               await StorageService.deleteMedication(String(medication.id));
               navigation.goBack();
@@ -109,12 +139,10 @@ const MedicationDetailsScreen: React.FC<Props> = ({route, navigation}) => {
   };
 
   const handleEditSchedule = () => {
-    // Note: MedicationSchedule expects medication without reminderTimes
-    // The schedule will be regenerated
-    const { reminderTimes: _, ...medicationWithoutTimes } = medication;
+    // Pass the medication with reminderTimes and reminderDays preserved for editing
     navigation.navigate('MedicationSchedule', {
       medication: {
-        ...medicationWithoutTimes,
+        ...medication,
         drugName: name,
         dosage,
         frequency,
@@ -128,6 +156,8 @@ const MedicationDetailsScreen: React.FC<Props> = ({route, navigation}) => {
         updatedAt,
         medication_key: medicationKey,
         user_key: userKey,
+        reminderTimes: reminderTimes,
+        reminderDays: (medication as any).reminderDays,
       },
       editMode: true,
     });
@@ -149,139 +179,139 @@ const MedicationDetailsScreen: React.FC<Props> = ({route, navigation}) => {
   };
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={styles.content}>
         {/* Medication Header */}
-        <View style={styles.headerCard}>
-          <View style={styles.iconContainer}>
-            <Icon name="medication" size={48} color="#007AFF" />
+        <View style={[styles.headerCard, { backgroundColor: colors.surface }]}>
+          <View style={[styles.iconContainer, { backgroundColor: isDark ? `${colors.primary}20` : '#F0F7FF' }]}>
+            <Icon name="medication" size={48} color={colors.primary} />
           </View>
-          <Text style={styles.medicationName}>{name}</Text>
+          <Text style={[styles.medicationName, { color: colors.text }]}>{name}</Text>
           {strength ? (
-            <Text style={styles.medicationStrength}>{strength}</Text>
+            <Text style={[styles.medicationStrength, { color: colors.textSecondary }]}>{strength}</Text>
           ) : null}
         </View>
 
         {/* Medication Info */}
-        <View style={styles.infoCard}>
-          <View style={styles.infoRow}>
-            <Icon name="local-pharmacy" size={24} color="#007AFF" />
+        <View style={[styles.infoCard, { backgroundColor: colors.surface }]}>
+          <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
+            <Icon name="local-pharmacy" size={24} color={colors.primary} />
             <View style={styles.infoTextContainer}>
-              <Text style={styles.infoLabel}>Dosage</Text>
-              <Text style={styles.infoValue}>{dosage || 'Not specified'}</Text>
+              <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Dosage</Text>
+              <Text style={[styles.infoValue, { color: colors.text }]}>{dosage || 'Not specified'}</Text>
             </View>
           </View>
 
-          <View style={styles.infoRow}>
-            <Icon name="schedule" size={24} color="#007AFF" />
+          <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
+            <Icon name="schedule" size={24} color={colors.primary} />
             <View style={styles.infoTextContainer}>
-              <Text style={styles.infoLabel}>Frequency</Text>
-              <Text style={styles.infoValue}>{frequency || 'Not specified'}</Text>
+              <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Frequency</Text>
+              <Text style={[styles.infoValue, { color: colors.text }]}>{frequency || 'Not specified'}</Text>
             </View>
           </View>
 
           {instructions && (
-            <View style={styles.infoRow}>
-              <Icon name="info-outline" size={24} color="#007AFF" />
+            <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
+              <Icon name="info-outline" size={24} color={colors.primary} />
               <View style={styles.infoTextContainer}>
-                <Text style={styles.infoLabel}>Instructions</Text>
-                <Text style={styles.infoValue}>{instructions}</Text>
+                <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Instructions</Text>
+                <Text style={[styles.infoValue, { color: colors.text }]}>{instructions}</Text>
               </View>
             </View>
           )}
 
           {quantity && (
-            <View style={styles.infoRow}>
-              <Icon name="inventory" size={24} color="#007AFF" />
+            <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
+              <Icon name="inventory" size={24} color={colors.primary} />
               <View style={styles.infoTextContainer}>
-                <Text style={styles.infoLabel}>Quantity</Text>
-                <Text style={styles.infoValue}>{quantity}</Text>
+                <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Quantity</Text>
+                <Text style={[styles.infoValue, { color: colors.text }]}>{quantity}</Text>
               </View>
             </View>
           )}
 
           {refills && (
-            <View style={styles.infoRow}>
-              <Icon name="autorenew" size={24} color="#007AFF" />
+            <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
+              <Icon name="autorenew" size={24} color={colors.primary} />
               <View style={styles.infoTextContainer}>
-                <Text style={styles.infoLabel}>Refills</Text>
-                <Text style={styles.infoValue}>{refills}</Text>
+                <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Refills</Text>
+                <Text style={[styles.infoValue, { color: colors.text }]}>{refills}</Text>
               </View>
             </View>
           )}
 
           {isActive !== undefined && (
-            <View style={styles.infoRow}>
-              <Icon name="check-circle" size={24} color="#007AFF" />
+            <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
+              <Icon name="check-circle" size={24} color={colors.primary} />
               <View style={styles.infoTextContainer}>
-                <Text style={styles.infoLabel}>Active</Text>
-                <Text style={styles.infoValue}>{isActive ? 'Yes' : 'No'}</Text>
+                <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Active</Text>
+                <Text style={[styles.infoValue, { color: colors.text }]}>{isActive ? 'Yes' : 'No'}</Text>
               </View>
             </View>
           )}
 
           {createdAt && (
-            <View style={styles.infoRow}>
-              <Icon name="event" size={24} color="#007AFF" />
+            <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
+              <Icon name="event" size={24} color={colors.primary} />
               <View style={styles.infoTextContainer}>
-                <Text style={styles.infoLabel}>Created</Text>
-                <Text style={styles.infoValue}>{String(createdAt)}</Text>
+                <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Created</Text>
+                <Text style={[styles.infoValue, { color: colors.text }]}>{String(createdAt)}</Text>
               </View>
             </View>
           )}
 
           {updatedAt && (
-            <View style={styles.infoRow}>
-              <Icon name="update" size={24} color="#007AFF" />
+            <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
+              <Icon name="update" size={24} color={colors.primary} />
               <View style={styles.infoTextContainer}>
-                <Text style={styles.infoLabel}>Updated</Text>
-                <Text style={styles.infoValue}>{String(updatedAt)}</Text>
+                <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Updated</Text>
+                <Text style={[styles.infoValue, { color: colors.text }]}>{String(updatedAt)}</Text>
               </View>
             </View>
           )}
 
           {medicationKey && (
-            <View style={styles.infoRow}>
-              <Icon name="vpn-key" size={24} color="#007AFF" />
+            <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
+              <Icon name="vpn-key" size={24} color={colors.primary} />
               <View style={styles.infoTextContainer}>
-                <Text style={styles.infoLabel}>MedKey</Text>
-                <Text style={styles.infoValue}>{String(medicationKey)}</Text>
+                <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>MedKey</Text>
+                <Text style={[styles.infoValue, { color: colors.text }]}>{String(medicationKey)}</Text>
               </View>
             </View>
           )}
 
           {userKey && (
-            <View style={styles.infoRow}>
-              <Icon name="person" size={24} color="#007AFF" />
+            <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
+              <Icon name="person" size={24} color={colors.primary} />
               <View style={styles.infoTextContainer}>
-                <Text style={styles.infoLabel}>UserKey</Text>
-                <Text style={styles.infoValue}>{String(userKey)}</Text>
+                <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>UserKey</Text>
+                <Text style={[styles.infoValue, { color: colors.text }]}>{String(userKey)}</Text>
               </View>
             </View>
           )}
 
           {nextDose && (
-            <View style={styles.infoRow}>
+            <View style={[styles.infoRow, { borderBottomColor: colors.border }]}>
               <Icon name="access-time" size={24} color="#34C759" />
               <View style={styles.infoTextContainer}>
-                <Text style={styles.infoLabel}>Next Dose</Text>
-                <Text style={styles.infoValue}>{SchedulingService.formatTime(nextDose)}</Text>
+                <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Next Dose</Text>
+                <Text style={[styles.infoValue, { color: colors.text }]}>{SchedulingService.formatTime(nextDose)}</Text>
               </View>
             </View>
           )}
         </View>
 
         {/* Reminder Times */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Daily Reminder Times</Text>
+        <View style={[styles.section, { backgroundColor: colors.surface }]}>
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Daily Reminder Times</Text>
           <View style={styles.timesList}>
             {reminderTimes.length === 0 ? (
-              <Text style={styles.noTimesText}>No reminders set</Text>
+              <Text style={[styles.noTimesText, { color: colors.textSecondary }]}>No reminders set</Text>
             ) : (
               reminderTimes.map((time, index) => (
-                <View key={index} style={styles.timeCard}>
-                  <Icon name="notifications" size={20} color="#007AFF" />
-                  <Text style={styles.timeText}>
+                <View key={index} style={[styles.timeCard, { backgroundColor: isDark ? `${colors.primary}20` : '#F0F7FF' }]}>
+                  <Icon name="notifications" size={20} color={colors.primary} />
+                  <Text style={[styles.timeText, { color: colors.primary }]}>
                     {SchedulingService.formatTime(time)}
                   </Text>
                 </View>
@@ -292,11 +322,11 @@ const MedicationDetailsScreen: React.FC<Props> = ({route, navigation}) => {
 
         {/* RFID Status */}
         {rfidTagId && (
-          <View style={styles.rfidStatusCard}>
+          <View style={[styles.rfidStatusCard, { backgroundColor: isDark ? 'rgba(52, 199, 89, 0.15)' : '#F0FDF4' }]}>
             <Icon name="nfc" size={24} color="#34C759" />
             <View style={styles.rfidStatusText}>
               <Text style={styles.rfidStatusLabel}>RFID Tag Linked</Text>
-              <Text style={styles.rfidStatusValue}>
+              <Text style={[styles.rfidStatusValue, { color: colors.textSecondary }]}>
                 {rfidTagId.substring(0, 16)}...
               </Text>
             </View>
@@ -313,14 +343,14 @@ const MedicationDetailsScreen: React.FC<Props> = ({route, navigation}) => {
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.actionButton}
+            style={[styles.actionButton, { backgroundColor: colors.primary }]}
             onPress={handleEditMedication}>
             <Icon name="edit" size={24} color="white" />
             <Text style={styles.actionButtonText}>Edit Medication</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.actionButton}
+            style={[styles.actionButton, { backgroundColor: colors.primary }]}
             onPress={handleEditSchedule}>
             <Icon name="schedule" size={24} color="white" />
             <Text style={styles.actionButtonText}>Edit Schedule</Text>
@@ -350,70 +380,73 @@ const MedicationDetailsScreen: React.FC<Props> = ({route, navigation}) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5',
+    backgroundColor: '#F8F9FA',
   },
   content: {
     padding: 20,
   },
   headerCard: {
-    backgroundColor: 'white',
-    borderRadius: 15,
-    padding: 25,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 28,
     alignItems: 'center',
     marginBottom: 20,
     shadowColor: '#000',
     shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    shadowOpacity: 0.06,
+    shadowRadius: 12,
+    elevation: 2,
   },
   iconContainer: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: '#E3F2FD',
+    width: 72,
+    height: 72,
+    borderRadius: 20,
+    backgroundColor: '#F0F7FF',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 15,
+    marginBottom: 16,
   },
   medicationName: {
-    fontSize: 24,
-    fontWeight: 'bold',
+    fontSize: 22,
+    fontWeight: '700',
     color: '#333',
     textAlign: 'center',
-    marginBottom: 5,
+    marginBottom: 4,
   },
   medicationStrength: {
-    fontSize: 16,
+    fontSize: 15,
     color: '#666',
     textAlign: 'center',
+    fontWeight: '500',
   },
   infoCard: {
-    backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 15,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 4,
     marginBottom: 20,
     shadowColor: '#000',
     shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
   infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#F0F0F0',
+    borderBottomColor: '#F5F5F5',
   },
   infoTextContainer: {
-    marginLeft: 15,
+    marginLeft: 14,
     flex: 1,
   },
   infoLabel: {
-    fontSize: 13,
-    color: '#666',
-    marginBottom: 3,
+    fontSize: 12,
+    color: '#999',
+    marginBottom: 2,
+    fontWeight: '500',
   },
   infoValue: {
     fontSize: 16,
@@ -421,55 +454,53 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   section: {
-    backgroundColor: 'white',
-    borderRadius: 12,
-    padding: 15,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 18,
     marginBottom: 20,
     shadowColor: '#000',
     shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '600',
     color: '#333',
-    marginBottom: 15,
+    marginBottom: 14,
   },
   timesList: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
+    gap: 8,
   },
   noTimesText: {
     fontSize: 14,
-    color: '#666',
+    color: '#999',
   },
   timeCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F0F8FF',
-    paddingHorizontal: 15,
-    paddingVertical: 10,
+    backgroundColor: '#F0F7FF',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#007AFF',
     marginRight: 8,
     marginBottom: 8,
   },
   timeText: {
-    fontSize: 15,
+    fontSize: 14,
     color: '#007AFF',
     fontWeight: '600',
-    marginLeft: 8,
+    marginLeft: 6,
   },
   rfidStatusCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#E8F5E9',
-    padding: 15,
-    borderRadius: 12,
+    backgroundColor: '#F0FDF4',
+    padding: 16,
+    borderRadius: 14,
     marginBottom: 20,
   },
   rfidStatusText: {
@@ -488,7 +519,7 @@ const styles = StyleSheet.create({
     fontFamily: 'monospace',
   },
   actionsContainer: {
-    gap: 12,
+    gap: 10,
     marginBottom: 30,
   },
   actionButton: {
@@ -497,15 +528,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: 16,
-    borderRadius: 12,
-    shadowColor: '#000',
-    shadowOffset: {width: 0, height: 2},
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    borderRadius: 14,
+    shadowColor: '#007AFF',
+    shadowOffset: {width: 0, height: 4},
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
     elevation: 3,
   },
   rfidButton: {
     backgroundColor: '#34C759',
+    shadowColor: '#34C759',
   },
   actionButtonText: {
     color: 'white',

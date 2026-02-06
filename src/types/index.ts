@@ -24,7 +24,11 @@ export interface Medication {
   pharmacy?: string;
   pharmacyPhone?: string;
   prescriber?: string; // Prescribing doctor
-  reminderTimes: Date[];
+  /** 
+   * Reminder times as strings in "HH:MM" format or Date objects.
+   * Strings preferred for new code.
+   */
+  reminderTimes: (string | Date)[];
   startDate: Date;
   endDate?: Date;
   capturedImageUri?: string;
@@ -34,6 +38,22 @@ export interface Medication {
   isActive?: boolean; // Whether medication is currently active
   createdAt?: Date;
   updatedAt?: Date;
+  /** 
+   * Per-medication reminder offsets (minutes from dose time).
+   * If not set, uses global user preferences.
+   * Negative = before, 0 = at time, positive = after (conditional).
+   */
+  reminderOffsetsMinutes?: number[];
+  /** Timezone when reminders were configured (IANA format) */
+  reminderTimezone?: string;
+  /** Whether notifications are enabled for this medication */
+  notificationsEnabled?: boolean;
+  /**
+   * Days of the week when reminders are active.
+   * Array of numbers 0-6 (0=Sunday, 1=Monday, ..., 6=Saturday).
+   * If not set or empty, reminders are active every day.
+   */
+  reminderDays?: number[];
 }
 
 /**
@@ -78,6 +98,43 @@ export interface AdherenceRecord {
 }
 
 /**
+ * Custom reminder offset configuration (legacy - for simple before/at/after)
+ * @deprecated Use reminderOffsetsMinutes array instead for flexible configuration
+ */
+export interface ReminderOffsets {
+  beforeMinutes: number;  // Minutes before scheduled time (e.g., 5)
+  atTime: boolean;        // Notify at exact scheduled time
+  afterMinutes: number;   // Minutes after if not taken (e.g., 5)
+}
+
+/**
+ * Convert legacy ReminderOffsets to array of minutes
+ */
+export function reminderOffsetsToArray(offsets: ReminderOffsets): number[] {
+  const result: number[] = [];
+  if (offsets.beforeMinutes > 0) {
+    result.push(-offsets.beforeMinutes);
+  }
+  if (offsets.atTime) {
+    result.push(0);
+  }
+  if (offsets.afterMinutes > 0) {
+    result.push(offsets.afterMinutes);
+  }
+  return result;
+}
+
+/**
+ * Convert array of minutes to legacy ReminderOffsets
+ */
+export function arrayToReminderOffsets(minutes: number[]): ReminderOffsets {
+  const beforeMinutes = minutes.filter(m => m < 0).map(m => Math.abs(m))[0] || 0;
+  const atTime = minutes.includes(0);
+  const afterMinutes = minutes.filter(m => m > 0)[0] || 0;
+  return { beforeMinutes, atTime, afterMinutes };
+}
+
+/**
  * User preferences
  */
 export interface UserPreferences {
@@ -98,6 +155,15 @@ export interface UserPreferences {
   language?: string;
   useRFIDConfirmation?: boolean; // Enable RFID confirmation mode
   confirmationWindowMinutes?: number; // Time window for "on-time" (default: 30)
+  reminderOffsets?: ReminderOffsets; // Legacy: Custom reminder timing offsets
+  /** 
+   * Flexible reminder offsets as array of minutes.
+   * Negative = before, 0 = at time, positive = after (conditional).
+   * Example: [-15, -5, 0, 5, 10]
+   */
+  reminderOffsetsMinutes?: number[];
+  /** Use 24-hour time format (default: false for 12-hour) */
+  use24HourTime?: boolean;
 }
 
 /**
@@ -163,6 +229,9 @@ export type RootStackParamList = {
     medicationId: string;
   };
   EditProfileScreen: undefined;
+  SettingsDetail: undefined;
   ChangePasswordScreen: undefined;
   AsyncStorageDebugScreen: undefined;
+  ThemeSettings: undefined;
+  ProfileTab: undefined;
 };

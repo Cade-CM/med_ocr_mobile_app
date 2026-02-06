@@ -2,6 +2,8 @@
 
 This directory contains all project documentation for the Med OCR Expo app.
 
+> **Last Updated:** February 5, 2026
+
 ## Quick Start Guides
 - [QUICK_START.md](./QUICK_START.md) - Get up and running quickly
 - [SETUP_COMPLETE.md](./SETUP_COMPLETE.md) - Complete setup verification
@@ -10,6 +12,9 @@ This directory contains all project documentation for the Med OCR Expo app.
 ## Development
 - [DEVELOPMENT_GUIDE.md](./DEVELOPMENT_GUIDE.md) - Development best practices
 - [NFC_DEVELOPMENT_BUILD_GUIDE.md](./NFC_DEVELOPMENT_BUILD_GUIDE.md) - NFC feature development
+
+## Core Systems
+- [notifications.md](./notifications.md) - **Medication reminder notification system** (scheduling, storage, performance)
 
 ## Deployment
 - [DEPLOY_CHECKLIST.md](./DEPLOY_CHECKLIST.md) - Deployment checklist

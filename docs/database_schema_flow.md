@@ -51,3 +51,46 @@ erDiagram
     MEDICATIONS ||--|{ MED_EVENTS : tracked_by
     USERS ||--|{ MED_EVENTS : logs
 ```
+
+## Local Storage Schema (AsyncStorage)
+
+The app uses AsyncStorage for offline data and notification management. All keys are user-scoped with the pattern `{key}_{userId}`.
+
+### Notification Storage
+
+```mermaid
+erDiagram
+    NOTIFICATION_IDS {
+        string medicationId "med_123"
+        string doseTimeISO "2026-02-05T08:00:00Z"
+        array notificationIds "['expo-id-1', 'expo-id-2']"
+        array offsetsMinutes "[-5, 0, 5]"
+    }
+    
+    MEDICATION_REMINDER_CONFIGS {
+        string medicationId "med_123"
+        array offsetsMinutes "[-5, 0, 5]"
+        boolean enabled "true"
+        string timezone "America/New_York"
+    }
+    
+    SCHEDULING_STATE {
+        string lastTimezone "America/New_York"
+        string lastScheduleRefresh "2026-02-05T00:00:00Z"
+    }
+    
+    MEDICATIONS ||--|{ NOTIFICATION_IDS : schedules
+    MEDICATIONS ||--|| MEDICATION_REMINDER_CONFIGS : configured_by
+```
+
+### Storage Keys Reference
+
+| Key Pattern | Purpose | Data Type |
+|-------------|---------|-----------|
+| `@notification_ids_{userId}` | Tracks scheduled Expo notification IDs | Nested object |
+| `@medication_reminder_configs_{userId}` | Per-medication notification settings | Record<string, config> |
+| `@last_timezone_{userId}` | Timezone change detection | string |
+| `@last_schedule_refresh_{userId}` | Daily refresh tracking | ISO string |
+| `@medications_{userId}` | User's medications | array |
+| `@adherence_records_{userId}` | Dose confirmation history | array |
+| `@user_preferences_{userId}` | App settings | object |

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Button } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useTheme } from '../../context/ThemeContext';
 
 /**
  * DEBUG SCREEN - Shows all AsyncStorage contents
@@ -13,10 +14,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  * - Or wrap with __DEV__ check in App.tsx
  */
 const AsyncStorageDebugScreen: React.FC = () => {
+  const { colors, isDark } = useTheme();
+  
   // Production guard - show warning in non-dev builds
   if (!__DEV__) {
     return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+      <View style={[styles.container, { backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }]}>
         <Text style={{ fontSize: 18, color: '#FF3B30' }}>Debug screen disabled in production</Text>
       </View>
     );
@@ -46,16 +49,16 @@ const AsyncStorageDebugScreen: React.FC = () => {
   }, []);
 
   return (
-    <ScrollView style={styles.container}>
-      <Text style={styles.title}>AsyncStorage Debug</Text>
-      <Button title="Refresh" onPress={loadStorage} />
+    <ScrollView style={[styles.container, { backgroundColor: colors.background }]}>
+      <Text style={[styles.title, { color: colors.text }]}>AsyncStorage Debug</Text>
+      <Button title="Refresh" onPress={loadStorage} color={colors.primary} />
       {loading ? (
-        <Text style={styles.loading}>Loading...</Text>
+        <Text style={[styles.loading, { color: colors.textSecondary }]}>Loading...</Text>
       ) : (
         Object.keys(storage).map((key) => (
-          <View key={key} style={styles.item}>
-            <Text style={styles.key}>{key}</Text>
-            <Text style={styles.value}>{storage[key]}</Text>
+          <View key={key} style={[styles.item, { backgroundColor: colors.surface }]}>
+            <Text style={[styles.key, { color: colors.primary }]}>{key}</Text>
+            <Text style={[styles.value, { color: colors.text }]}>{storage[key]}</Text>
           </View>
         ))
       )}

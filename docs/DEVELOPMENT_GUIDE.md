@@ -91,6 +91,48 @@ To enable Google Sign-In, you need a Web Client ID from Google Cloud Console:
 2. If new user → **ProfileSetupScreen**
 3. If existing user → **Home**
 
+## Notification System
+
+The app uses Expo Notifications for medication reminders. See [notifications.md](./notifications.md) for complete documentation.
+
+### Quick Reference
+
+```typescript
+import { NotificationService } from '@services/notifications';
+
+// Initialize on app start
+await NotificationService.initialize();
+
+// Schedule notifications for all medications
+await NotificationService.scheduleAllMedicationNotifications();
+
+// Schedule for a single medication
+await NotificationService.scheduleMedicationReminders(medication);
+
+// Cancel "after" notifications when dose is taken
+await NotificationService.onDoseMarkedTaken(medicationId, doseTime);
+
+// Check scheduled count (debugging)
+const count = await NotificationService.getScheduledCount();
+```
+
+### Architecture
+
+```
+src/services/notifications/
+├── index.ts                 # Barrel exports
+├── notificationTypes.ts     # Types and constants
+├── notificationStore.ts     # AsyncStorage persistence  
+├── notificationScheduler.ts # Core scheduling logic
+└── notificationService.ts   # Main entry point
+```
+
+### Testing Notifications
+
+1. **Expo Go:** Notifications work, but may have limited background behavior
+2. **Development Build:** Full notification support with native capabilities
+3. **Debug Screen:** Use `NotificationService.displayTestNotification()` to test
+
 ## Key Changes
 
 ### What's New:

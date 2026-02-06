@@ -15,8 +15,9 @@ export interface LocalUserProfile {
   email: string;
   displayName: string;
   nickname?: string;
-  age?: number;
   gender?: string;
+  phone_number?: string;
+  birth_date?: string;
 }
 
 /**
@@ -152,10 +153,11 @@ export async function updateUserProfile(data: {
   firstName?: string;
   lastName?: string;
   nickname?: string;
-  age?: string;
   gender?: string;
   email?: string;
   display_name?: string;
+  phone_number?: string;
+  birth_date?: string;
 }): Promise<void> {
   try {
     const { user_key, ...profileData } = data;
@@ -167,10 +169,11 @@ export async function updateUserProfile(data: {
       first_name: data.firstName,
       last_name: data.lastName,
       nickname: data.nickname,
-      age: data.age ? parseInt(data.age) : undefined,
       gender: data.gender,
       email: data.email,
       display_name: data.display_name || data.nickname || `${data.firstName || ''} ${data.lastName || ''}`.trim(),
+      phone_number: data.phone_number,
+      birth_date: data.birth_date,
     };
     
     try {

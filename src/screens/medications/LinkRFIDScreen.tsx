@@ -13,10 +13,12 @@ import {RootStackParamList} from '@types';
 import {NFCService} from '@services/NFCService';
 import {StorageService} from '@services/StorageService';
 import {MaterialIcons as Icon} from '@expo/vector-icons';
+import { useTheme } from '../../context/ThemeContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LinkRFID'>;
 
 const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
+  const { colors, isDark } = useTheme();
   const {medication} = route.params;
   
   const [rfidTagId, setRfidTagId] = useState<string>(medication.rfidTagId || '');
@@ -138,31 +140,31 @@ const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
   };
 
   return (
-    <ScrollView style={styles.container}>
+    <ScrollView style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={styles.content}>
-        <Text style={styles.title}>Link RFID Tag</Text>
-        <Text style={styles.subtitle}>
+        <Text style={[styles.title, { color: colors.text }]}>Link RFID Tag</Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
           Link an RFID tag to {medication.drugName} for quick and secure dose confirmation
         </Text>
 
         {/* Medication Summary */}
-        <View style={styles.medicationCard}>
-          <Icon name="medication" size={32} color="#007AFF" />
+        <View style={[styles.medicationCard, { backgroundColor: colors.surface }]}>
+          <Icon name="medication" size={32} color={colors.primary} />
           <View style={styles.medicationInfo}>
-            <Text style={styles.medicationName}>{medication.drugName}</Text>
-            <Text style={styles.medicationDosage}>{medication.dosage}</Text>
+            <Text style={[styles.medicationName, { color: colors.text }]}>{medication.drugName}</Text>
+            <Text style={[styles.medicationDosage, { color: colors.textSecondary }]}>{medication.dosage}</Text>
           </View>
         </View>
 
         {/* RFID Section */}
-        <View style={styles.section}>
+        <View style={[styles.section, { backgroundColor: colors.surface }]}>
           {rfidTagId ? (
             <View>
-              <View style={styles.rfidTagLinked}>
+              <View style={[styles.rfidTagLinked, { backgroundColor: isDark ? 'rgba(52, 199, 89, 0.15)' : '#E8F5E9' }]}>
                 <Icon name="nfc" size={24} color="#34C759" />
                 <View style={styles.rfidTagInfo}>
                   <Text style={styles.rfidTagLabel}>RFID Tag Linked</Text>
-                  <Text style={styles.rfidTagId}>
+                  <Text style={[styles.rfidTagId, { color: colors.textSecondary }]}>
                     {rfidTagId.substring(0, 16)}...
                   </Text>
                 </View>
@@ -173,17 +175,17 @@ const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
                   style={styles.checkboxRow}
                   onPress={() => setRequiresRFIDConfirmation(!requiresRFIDConfirmation)}
                 >
-                  <View style={[styles.checkbox, requiresRFIDConfirmation && styles.checkboxChecked]}>
+                  <View style={[styles.checkbox, { borderColor: colors.primary }, requiresRFIDConfirmation && { backgroundColor: colors.primary }]}>
                     {requiresRFIDConfirmation && (
                       <Icon name="check" size={16} color="white" />
                     )}
                   </View>
-                  <Text style={styles.checkboxLabel}>Require RFID confirmation for this medication</Text>
+                  <Text style={[styles.checkboxLabel, { color: colors.text }]}>Require RFID confirmation for this medication</Text>
                 </TouchableOpacity>
               </View>
 
               <TouchableOpacity
-                style={styles.removeTagButton}
+                style={[styles.removeTagButton, { backgroundColor: colors.surface }]}
                 onPress={handleRemoveRFIDTag}
               >
                 <Icon name="close" size={20} color="#FF3B30" />
@@ -192,15 +194,15 @@ const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
             </View>
           ) : (
             <View>
-              <View style={styles.instructionsCard}>
-                <Icon name="info-outline" size={24} color="#007AFF" />
-                <Text style={styles.instructionsText}>
+              <View style={[styles.instructionsCard, { backgroundColor: isDark ? `${colors.primary}15` : '#F0F8FF', borderColor: colors.primary }]}>
+                <Icon name="info-outline" size={24} color={colors.primary} />
+                <Text style={[styles.instructionsText, { color: colors.primary }]}>
                   Hold your phone near the RFID tag on your medication bottle to link it
                 </Text>
               </View>
               
               <TouchableOpacity
-                style={[styles.linkTagButton, (!nfcSupported || isLinkingTag) && styles.linkTagButtonDisabled]}
+                style={[styles.linkTagButton, { backgroundColor: colors.primary }, (!nfcSupported || isLinkingTag) && styles.linkTagButtonDisabled]}
                 onPress={handleLinkRFIDTag}
                 disabled={!nfcSupported || isLinkingTag}
               >
@@ -218,9 +220,9 @@ const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
               </TouchableOpacity>
               
               {!nfcSupported && (
-                <View style={styles.warningCard}>
+                <View style={[styles.warningCard, { backgroundColor: isDark ? 'rgba(255, 149, 0, 0.15)' : '#FFF9E6' }]}>
                   <Icon name="warning" size={20} color="#FF9500" />
-                  <Text style={styles.warningText}>
+                  <Text style={[styles.warningText, { color: colors.textSecondary }]}>
                     NFC is not available on this device. You can skip this step and use manual confirmation.
                   </Text>
                 </View>
@@ -239,8 +241,8 @@ const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
           <Text style={styles.saveButtonText}>Save & Continue</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.skipButton} onPress={handleSkip}>
-          <Text style={styles.skipButtonText}>Skip for Now</Text>
+        <TouchableOpacity style={[styles.skipButton, { borderColor: colors.primary }]} onPress={handleSkip}>
+          <Text style={[styles.skipButtonText, { color: colors.primary }]}>Skip for Now</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>

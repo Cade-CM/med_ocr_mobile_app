@@ -10,112 +10,142 @@ import {
   Platform,
   ScrollView,
   ActivityIndicator,
-  Image,
 } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { RootStackParamList } from '@types';
 import { StorageService } from '@services/StorageService';
 import { requireUserKey, AuthRequiredError } from '@services/AuthService';
+import { MaterialIcons as Icon } from '@expo/vector-icons';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import { useTheme } from '../../context/ThemeContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProfileSetup'>;
 
 const ProfileSetupScreen: React.FC<Props> = ({ navigation, route }) => {
   const { email, authMethod } = route.params;
+  const { colors } = useTheme();
   
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [nickname, setNickname] = useState('');
-  const [age, setAge] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [birthDate, setBirthDate] = useState<Date | null>(null);
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [gender, setGender] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
+  const formatPhoneNumber = (text: string) => {
+    const cleaned = text.replace(/\D/g, '');
+    const limited = cleaned.slice(0, 10);
+    
+    if (limited.length <= 3) return limited;
+    if (limited.length <= 6) return `(${limited.slice(0, 3)}) ${limited.slice(3)}`;
+    return `(${limited.slice(0, 3)}) ${limited.slice(3, 6)}-${limited.slice(6)}`;
+  };
+
+  const handlePhoneChange = (text: string) => {
+    setPhoneNumber(formatPhoneNumber(text));
+  };
+
+  const handleDateChange = (event: any, selectedDate?: Date) => {
+    setShowDatePicker(Platform.OS === 'ios');
+    if (selectedDate) {
+      setBirthDate(selectedDate);
+    }
+  };
+
+  const formatDisplayDate = (date: Date | null): string => {
+    if (!date) return '';
+    return date.toLocaleDateString('en-US', {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric'
+    });
+  };
+
   const handleComplete = async () => {
     // Validate inputs
-    if (!firstName.trim() || !lastName.trim() || !age.trim() || !gender.trim()) {
+    if (!firstName.trim() || !lastName.trim() || !gender.trim()) {
       Alert.alert('Error', 'Please fill in all required fields');
       return;
     }
-    const ageNum = parseInt(age);
-    if (isNaN(ageNum) || ageNum < 1 || ageNum > 120) {
-      Alert.alert('Error', 'Please enter a valid age');
-      return;
-    }
+    
     setIsLoading(true);
     try {
       const trimmedFirst = firstName.trim();
       const trimmedLast = lastName.trim();
       const trimmedNickname = nickname.trim();
+      const rawPhone = phoneNumber.replace(/\D/g, '');
       
       // Get user_key from session - will throw if not authenticated
       console.log('ProfileSetup: Getting user_key from session...');
       const user_key = await requireUserKey();
       console.log('ProfileSetup: Got user_key:', user_key);
       
-      // Update profile - user_key is optional now since service derives from session
+      // Update profile
       console.log('ProfileSetup: Updating profile...');
       await StorageService.updateUserProfile({
         user_key,
         firstName: trimmedFirst,
         lastName: trimmedLast,
         nickname: trimmedNickname,
-        age,
         gender,
-        email, // Store email in profile (but not in medication keys)
+        email,
+        phone_number: rawPhone || undefined,
+        birth_date: birthDate ? birthDate.toISOString().split('T')[0] : undefined,
       });
+      
       // Add patient name to local database (for OCR validation)
       await StorageService.savePatientName(trimmedFirst.toUpperCase(), trimmedLast.toUpperCase());
       console.log('Profile setup complete, navigating to Home');
       navigation.replace('Home');
     } catch (error: any) {
       console.error('Error during profile setup:', error);
-      console.error('Error message:', error?.message);
-      console.error('Error type:', error?.constructor?.name);
       if (error instanceof AuthRequiredError) {
         console.log('ProfileSetup: AuthRequiredError - redirecting to Login');
-        if (Platform.OS === 'web') {
-          window.alert('Session expired. Please sign in again.');
-        } else {
-          Alert.alert('Session Expired', 'Please sign in again.');
-        }
+        Alert.alert('Session Expired', 'Please sign in again.');
         navigation.replace('Login');
         return;
       }
-      if (Platform.OS === 'web') {
-        window.alert('Failed to save profile: ' + (error?.message || 'Unknown error'));
-      } else {
-        Alert.alert('Error', 'Failed to save profile. Please try again.');
-      }
+      Alert.alert('Error', 'Failed to save profile. Please try again.');
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-    >
-      <ScrollView 
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.content}>
-          {/* Logo/Icon */}
-          <View style={styles.logoContainer}>
-            <Image
-              source={require('../../../assets/MedBuddyLogo.png')}
-              style={styles.logoImage}
-            />
-            <Text style={styles.title}>Complete Your Profile</Text>
-            <Text style={styles.subtitle}>Tell us a bit about yourself</Text>
+        <ScrollView 
+          style={{ flex: 1 }} 
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Header with Background */}
+          <View style={[styles.headerGradient, { backgroundColor: colors.primary }]}>
+            {/* Icon */}
+            <View style={styles.iconContainer}>
+              <View style={styles.iconCircle}>
+                <Icon name="person-add" size={40} color="#FFFFFF" />
+              </View>
+            </View>
           </View>
 
-          {/* Profile Form */}
+          {/* Form Content */}
           <View style={styles.formContainer}>
-            <Text style={styles.label}>First Name *</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>Complete Your Profile</Text>
+            <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>
+              Tell us a bit about yourself
+            </Text>
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>First Name *</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, { backgroundColor: colors.inputBackground, borderColor: colors.border, color: colors.text }]}
               placeholder="Enter your first name"
+              placeholderTextColor={colors.textSecondary}
               value={firstName}
               onChangeText={setFirstName}
               autoCapitalize="words"
@@ -124,10 +154,11 @@ const ProfileSetupScreen: React.FC<Props> = ({ navigation, route }) => {
               editable={!isLoading}
             />
 
-            <Text style={styles.label}>Last Name *</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Last Name *</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, { backgroundColor: colors.inputBackground, borderColor: colors.border, color: colors.text }]}
               placeholder="Enter your last name"
+              placeholderTextColor={colors.textSecondary}
               value={lastName}
               onChangeText={setLastName}
               autoCapitalize="words"
@@ -136,12 +167,13 @@ const ProfileSetupScreen: React.FC<Props> = ({ navigation, route }) => {
               editable={!isLoading}
             />
 
-            <Text style={styles.disclosure}>As seen on Prescription Labels</Text>
+            <Text style={[styles.disclosure, { color: colors.textSecondary }]}>As seen on Prescription Labels</Text>
 
-            <Text style={styles.label}>Nickname (Optional)</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Nickname (Optional)</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, { backgroundColor: colors.inputBackground, borderColor: colors.border, color: colors.text }]}
               placeholder="Enter your nickname"
+              placeholderTextColor={colors.textSecondary}
               value={nickname}
               onChangeText={setNickname}
               autoCapitalize="words"
@@ -150,183 +182,197 @@ const ProfileSetupScreen: React.FC<Props> = ({ navigation, route }) => {
               editable={!isLoading}
             />
 
-            <Text style={styles.label}>Age *</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Phone Number (Optional)</Text>
             <TextInput
-              style={styles.input}
-              placeholder="Enter your age"
-              value={age}
-              onChangeText={setAge}
-              keyboardType="numeric"
+              style={[styles.input, { backgroundColor: colors.inputBackground, borderColor: colors.border, color: colors.text }]}
+              placeholder="(555) 123-4567"
+              placeholderTextColor={colors.textSecondary}
+              value={phoneNumber}
+              onChangeText={handlePhoneChange}
+              keyboardType="phone-pad"
               returnKeyType="done"
               editable={!isLoading}
             />
 
-            <Text style={styles.label}>Gender *</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Date of Birth (Optional)</Text>
+            <TouchableOpacity
+              style={[styles.input, styles.selectButton, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}
+              onPress={() => setShowDatePicker(true)}
+              disabled={isLoading}
+            >
+              <Text style={birthDate ? [styles.selectText, { color: colors.text }] : [styles.selectPlaceholder, { color: colors.textSecondary }]}>
+                {birthDate ? formatDisplayDate(birthDate) : 'Select your date of birth'}
+              </Text>
+              <Icon name="calendar-today" size={20} color={colors.textSecondary} />
+            </TouchableOpacity>
+
+            {showDatePicker && (
+              <DateTimePicker
+                value={birthDate || new Date(2000, 0, 1)}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                onChange={handleDateChange}
+                maximumDate={new Date()}
+                minimumDate={new Date(1900, 0, 1)}
+              />
+            )}
+
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Gender *</Text>
             <View style={styles.genderContainer}>
-              <TouchableOpacity
-                style={[styles.genderButton, gender === 'Male' && styles.genderButtonSelected]}
-                onPress={() => setGender('Male')}
-                disabled={isLoading}
-              >
-                <Text style={[styles.genderButtonText, gender === 'Male' && styles.genderButtonTextSelected]}>Male</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.genderButton, gender === 'Female' && styles.genderButtonSelected]}
-                onPress={() => setGender('Female')}
-                disabled={isLoading}
-              >
-                <Text style={[styles.genderButtonText, gender === 'Female' && styles.genderButtonTextSelected]}>Female</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.genderButton, gender === 'Other' && styles.genderButtonSelected]}
-                onPress={() => setGender('Other')}
-                disabled={isLoading}
-              >
-                <Text style={[styles.genderButtonText, gender === 'Other' && styles.genderButtonTextSelected]}>Other</Text>
-              </TouchableOpacity>
+              {['Male', 'Female', 'Other'].map((option) => (
+                <TouchableOpacity
+                  key={option}
+                  style={[
+                    styles.genderButton,
+                    { backgroundColor: colors.inputBackground, borderColor: colors.border },
+                    gender === option && { backgroundColor: colors.primary, borderColor: colors.primary }
+                  ]}
+                  onPress={() => setGender(option)}
+                  disabled={isLoading}
+                >
+                  <Text style={[
+                    styles.genderButtonText,
+                    { color: colors.text },
+                    gender === option && styles.genderButtonTextSelected
+                  ]}>
+                    {option}
+                  </Text>
+                </TouchableOpacity>
+              ))}
             </View>
 
             <TouchableOpacity
-              style={[styles.completeButton, isLoading && styles.disabledButton]}
+              style={[styles.completeButton, { backgroundColor: colors.primary }, isLoading && styles.disabledButton]}
               onPress={handleComplete}
               disabled={isLoading}
             >
               {isLoading ? (
                 <ActivityIndicator color="white" />
               ) : (
-                <Text style={styles.completeButtonText}>Complete Profile</Text>
+                <>
+                  <Icon name="check" size={20} color="#FFFFFF" />
+                  <Text style={styles.completeButtonText}>Complete Profile</Text>
+                </>
               )}
             </TouchableOpacity>
-          </View>
 
-          {/* Footer */}
-          <Text style={styles.footerText}>
-            * Required fields
-          </Text>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+            <Text style={[styles.footerText, { color: colors.textSecondary }]}>
+              * Required fields
+            </Text>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F5F5F5',
   },
-  scrollContent: {
-    flexGrow: 1,
+  headerGradient: {
+    height: 200,
     justifyContent: 'center',
-    paddingVertical: 20,
-  },
-  content: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 30,
-  },
-  logoContainer: {
     alignItems: 'center',
-    marginBottom: 40,
-    marginTop: 60,
+    borderBottomLeftRadius: 30,
+    borderBottomRightRadius: 30,
   },
-  logoImage: {
-    width: 80,
-    height: 80,
-    tintColor: '#007AFF',
+  iconContainer: {
+    position: 'relative',
   },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#007AFF',
-    marginTop: 15,
-  },
-  subtitle: {
-    fontSize: 16,
-    color: '#666',
-    marginTop: 5,
+  iconCircle: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    backgroundColor: 'rgba(255, 255, 255, 0.3)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
   },
   formContainer: {
-    backgroundColor: 'white',
-    borderRadius: 15,
-    padding: 25,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 5,
+    flex: 1,
+    padding: 24,
+  },
+  sectionTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    marginBottom: 8,
+  },
+  sectionSubtitle: {
+    fontSize: 15,
+    marginBottom: 24,
   },
   label: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
+    fontSize: 14,
     marginBottom: 8,
-    marginTop: 10,
   },
   disclosure: {
     fontSize: 12,
-    color: '#666',
     fontStyle: 'italic',
-    marginBottom: 10,
+    marginBottom: 16,
     textAlign: 'center',
+    marginTop: -8,
   },
   input: {
-    backgroundColor: '#F9F9F9',
     borderWidth: 1,
-    borderColor: '#E0E0E0',
-    borderRadius: 10,
-    padding: 15,
+    borderRadius: 12,
+    padding: 14,
     fontSize: 16,
-    marginBottom: 15,
+    marginBottom: 16,
+  },
+  selectButton: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  selectText: {
+    fontSize: 16,
+  },
+  selectPlaceholder: {
+    fontSize: 16,
   },
   genderContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 15,
+    marginBottom: 24,
     gap: 10,
   },
   genderButton: {
     flex: 1,
-    backgroundColor: '#F9F9F9',
     borderWidth: 1,
-    borderColor: '#E0E0E0',
-    borderRadius: 10,
-    padding: 12,
+    borderRadius: 12,
+    padding: 14,
     alignItems: 'center',
   },
-  genderButtonSelected: {
-    backgroundColor: '#007AFF',
-    borderColor: '#007AFF',
-  },
   genderButtonText: {
-    fontSize: 16,
-    color: '#333',
+    fontSize: 15,
     fontWeight: '500',
   },
   genderButtonTextSelected: {
-    color: 'white',
+    color: '#FFFFFF',
   },
   completeButton: {
-    backgroundColor: '#007AFF',
-    borderRadius: 10,
-    padding: 16,
-    alignItems: 'center',
-    marginTop: 20,
-    minHeight: 52,
+    borderRadius: 25,
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+    flexDirection: 'row',
     justifyContent: 'center',
+    alignItems: 'center',
+    gap: 8,
   },
   disabledButton: {
     opacity: 0.6,
   },
   completeButtonText: {
-    color: 'white',
-    fontSize: 18,
+    color: '#FFFFFF',
+    fontSize: 16,
     fontWeight: '600',
   },
   footerText: {
     textAlign: 'center',
-    color: '#999',
     fontSize: 12,
-    marginTop: 30,
+    marginTop: 24,
   },
 });
 

@@ -16,6 +16,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { MLKitOCRService, ScanProgress } from '@services/MLKitOCRService';
 import { OCRService } from '@services/OCRService';
 import * as FileSystem from 'expo-file-system/legacy';
+import { useTheme } from '../../context/ThemeContext';
 
 // Dynamically import camera modules - they crash in Expo Go
 let Camera: any = null;
@@ -41,18 +42,20 @@ type Props = NativeStackScreenProps<RootStackParamList, 'LiveScanner'>;
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 const LiveScannerScreen: React.FC<Props> = ({ navigation }) => {
+  const { colors } = useTheme();
+  
   // Check if camera is available (not in Expo Go)
   if (!CAMERA_AVAILABLE) {
     return (
-      <View style={styles.expoGoFallback}>
-        <MaterialIcons name="camera-alt" size={80} color="#666" />
-        <Text style={styles.expoGoTitle}>Camera Not Available</Text>
-        <Text style={styles.expoGoMessage}>
+      <View style={[styles.expoGoFallback, { backgroundColor: colors.background }]}>
+        <MaterialIcons name="camera-alt" size={80} color={colors.textSecondary} />
+        <Text style={[styles.expoGoTitle, { color: colors.text }]}>Camera Not Available</Text>
+        <Text style={[styles.expoGoMessage, { color: colors.textSecondary }]}>
           The live scanner requires a development build.{'\n\n'}
           Expo Go doesn't support react-native-vision-camera.
         </Text>
         <TouchableOpacity
-          style={styles.expoGoButton}
+          style={[styles.expoGoButton, { backgroundColor: colors.primary }]}
           onPress={() => navigation.navigate('MedicationReview', {
             imageUri: '',
             rawOcrText: '',
@@ -67,7 +70,7 @@ const LiveScannerScreen: React.FC<Props> = ({ navigation }) => {
           style={styles.expoGoBackButton}
           onPress={() => navigation.goBack()}
         >
-          <Text style={styles.expoGoBackText}>Go Back</Text>
+          <Text style={[styles.expoGoBackText, { color: colors.primary }]}>Go Back</Text>
         </TouchableOpacity>
       </View>
     );
@@ -313,13 +316,13 @@ const LiveScannerScreen: React.FC<Props> = ({ navigation }) => {
   // Permission not granted
   if (!hasPermission) {
     return (
-      <View style={styles.permissionContainer}>
-        <MaterialIcons name="camera-alt" size={80} color="#CCC" />
-        <Text style={styles.permissionTitle}>Camera Access Required</Text>
-        <Text style={styles.permissionText}>
+      <View style={[styles.permissionContainer, { backgroundColor: colors.background }]}>
+        <MaterialIcons name="camera-alt" size={80} color={colors.textSecondary} />
+        <Text style={[styles.permissionTitle, { color: colors.text }]}>Camera Access Required</Text>
+        <Text style={[styles.permissionText, { color: colors.textSecondary }]}>
           This app needs camera access to scan prescription labels
         </Text>
-        <TouchableOpacity style={styles.permissionButton} onPress={requestPermission}>
+        <TouchableOpacity style={[styles.permissionButton, { backgroundColor: colors.primary }]} onPress={requestPermission}>
           <Text style={styles.permissionButtonText}>Grant Permission</Text>
         </TouchableOpacity>
       </View>
@@ -381,10 +384,10 @@ const LiveScannerScreen: React.FC<Props> = ({ navigation }) => {
         <View style={styles.scanFrameContainer}>
           <View style={styles.scanFrame}>
             {/* Corner markers */}
-            <View style={[styles.corner, styles.topLeft]} />
-            <View style={[styles.corner, styles.topRight]} />
-            <View style={[styles.corner, styles.bottomLeft]} />
-            <View style={[styles.corner, styles.bottomRight]} />
+            <View style={[styles.corner, styles.topLeft, { borderColor: colors.primary }]} />
+            <View style={[styles.corner, styles.topRight, { borderColor: colors.primary }]} />
+            <View style={[styles.corner, styles.bottomLeft, { borderColor: colors.primary }]} />
+            <View style={[styles.corner, styles.bottomRight, { borderColor: colors.primary }]} />
 
             {/* Animated scan line */}
             {isScanning && (
@@ -470,7 +473,7 @@ const LiveScannerScreen: React.FC<Props> = ({ navigation }) => {
         <View style={styles.bottomControls}>
           {!isScanning ? (
             <TouchableOpacity
-              style={styles.startButton}
+              style={[styles.startButton, { backgroundColor: colors.primary }]}
               onPress={startScanning}
             >
               <Animated.View style={{ transform: [{ scale: pulseAnim }] }}>
@@ -521,7 +524,7 @@ const LiveScannerScreen: React.FC<Props> = ({ navigation }) => {
       {/* Processing overlay */}
       {isProcessing && (
         <View style={styles.processingOverlay}>
-          <ActivityIndicator size="large" color="#007AFF" />
+          <ActivityIndicator size="large" color={colors.primary} />
           <Text style={styles.processingText}>Processing scanned text...</Text>
         </View>
       )}

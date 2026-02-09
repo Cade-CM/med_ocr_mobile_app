@@ -84,3 +84,19 @@ export {
   reconcileNotifications,
   getSchedulerDebugInfo,
 } from './idempotentScheduler';
+
+// Time computation utilities (for testing and debugging)
+export {
+  parseTimeToComponents,
+  timeToHHMM,
+  buildDoseDate,
+  buildTriggerDate,
+  buildDoseDatesForWindow,
+  isValidDate,
+  isTriggerTimeValid,
+  getTimingDebugInfo,
+  logSchedulingDebug,
+  NOTIFICATION_TIMING_DEBUG,
+} from './notificationTime';
+
+export type { TimeComponents } from './notificationTime';

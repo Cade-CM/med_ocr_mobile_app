@@ -193,7 +193,7 @@ const MyProfileScreen: React.FC = () => {
   const menuItems = [
     {
       icon: 'favorite-outline' as const,
-      label: 'Favourites',
+      label: 'Favorites',
       onPress: () => Alert.alert('Favourites', 'Feature coming soon!'),
     },
     {

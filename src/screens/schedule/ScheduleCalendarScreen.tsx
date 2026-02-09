@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -6,11 +6,15 @@ import {
   ScrollView,
   TouchableOpacity,
   Dimensions,
+  Modal,
+  ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { MaterialIcons } from '@expo/vector-icons';
 import { Medication, UserPreferences } from '@types';
 import { StorageService } from '@services/StorageService';
 import { SchedulingService } from '@services/SchedulingService';
+import { NFCDoseConfirmationService } from '@services/NFCDoseConfirmationService';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '@types';
@@ -34,12 +38,22 @@ const ScheduleCalendarScreen: React.FC = () => {
     use24HourTime: false, // Default to 12-hour time
   });
   const [currentDate, setCurrentDate] = useState(new Date());
+  
+  // NFC Quick Scan state
+  const [isNFCScanning, setIsNFCScanning] = useState(false);
+  const [nfcAvailable, setNFCAvailable] = useState(false);
 
   useFocusEffect(
     React.useCallback(() => {
       loadData();
+      checkNFCAvailability();
     }, [])
   );
+  
+  const checkNFCAvailability = async () => {
+    const status = await NFCDoseConfirmationService.isNFCAvailable();
+    setNFCAvailable(status.available && status.enabled);
+  };
 
   const loadData = async () => {
     const meds = await StorageService.getMedications();
@@ -52,6 +66,67 @@ const ScheduleCalendarScreen: React.FC = () => {
 
   const handleEditSchedule = () => {
     navigation.navigate('ScheduleSettings');
+  };
+
+  const handleQuickNFCScan = async () => {
+    // Check if there are any medications with NFC tags
+    const nfcMeds = medications.filter(m => m.rfidTagId);
+    if (nfcMeds.length === 0) {
+      Alert.alert(
+        'No NFC Tags Linked',
+        'None of your medications have NFC tags linked. Add a tag first from the medication details screen.',
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+    
+    setIsNFCScanning(true);
+    
+    try {
+      // Use quick scan and confirm - scans tag, finds medication, confirms dose
+      const result = await NFCDoseConfirmationService.quickScanAndConfirm(
+        medications,
+        30 // 30 minute window
+      );
+      
+      setIsNFCScanning(false);
+      
+      if (result.success && result.medication && result.adherenceRecord) {
+        Alert.alert(
+          'Dose Confirmed!',
+          `${result.medication.drugName} dose confirmed via NFC.`,
+          [{ text: 'OK' }]
+        );
+        // Reload data to update UI
+        loadData();
+      } else {
+        // Handle specific errors
+        let message = result.errorMessage || 'Failed to confirm dose.';
+        let title = 'Scan Failed';
+        
+        if (result.error === 'WRONG_MEDICATION') {
+          title = 'Unknown Tag';
+          message = 'This tag is not linked to any of your medications.';
+        } else if (result.error === 'SCAN_TIMEOUT') {
+          title = 'Scan Timeout';
+          message = 'No tag detected. Hold your phone near the NFC tag and try again.';
+        } else if (result.error === 'NFC_DISABLED') {
+          title = 'NFC Disabled';
+          message = 'Please enable NFC in your device settings.';
+        }
+        
+        Alert.alert(title, message, [{ text: 'OK' }]);
+      }
+    } catch (error) {
+      setIsNFCScanning(false);
+      Alert.alert('Error', 'An unexpected error occurred. Please try again.');
+      console.error('[Schedule] Quick NFC scan error:', error);
+    }
+  };
+  
+  const handleCancelNFCScan = async () => {
+    await NFCDoseConfirmationService.cancelScan();
+    setIsNFCScanning(false);
   };
 
   const getTimeSlots = () => {
@@ -515,6 +590,49 @@ const ScheduleCalendarScreen: React.FC = () => {
       {viewType === 'daily' && renderDailyView()}
       {viewType === 'weekly' && renderWeeklyView()}
       {viewType === 'monthly' && renderMonthlyView()}
+      
+      {/* Quick NFC Scan FAB */}
+      {nfcAvailable && medications.some(m => m.rfidTagId) && (
+        <TouchableOpacity
+          style={[styles.nfcFab, { backgroundColor: colors.primary }]}
+          onPress={handleQuickNFCScan}
+          activeOpacity={0.8}
+        >
+          <MaterialIcons name="nfc" size={28} color="#FFFFFF" />
+        </TouchableOpacity>
+      )}
+      
+      {/* NFC Scanning Modal */}
+      <Modal
+        visible={isNFCScanning}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={handleCancelNFCScan}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.nfcScanModal, { backgroundColor: colors.surface }]}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <MaterialIcons 
+              name="nfc" 
+              size={64} 
+              color={colors.primary} 
+              style={styles.nfcScanIcon} 
+            />
+            <Text style={[styles.nfcScanTitle, { color: colors.text }]}>
+              Scanning for NFC Tag...
+            </Text>
+            <Text style={[styles.nfcScanSubtitle, { color: colors.textSecondary }]}>
+              Hold your phone near the medication's NFC tag
+            </Text>
+            <TouchableOpacity
+              style={[styles.nfcCancelButton, { borderColor: colors.primary }]}
+              onPress={handleCancelNFCScan}
+            >
+              <Text style={[styles.nfcCancelText, { color: colors.primary }]}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
@@ -821,6 +939,63 @@ const styles = StyleSheet.create({
     color: 'white',
     fontSize: 11,
     fontWeight: '600',
+  },
+  // NFC Quick Scan Styles
+  nfcFab: {
+    position: 'absolute',
+    right: 20,
+    bottom: 30,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+    elevation: 8,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  nfcScanModal: {
+    width: width * 0.8,
+    padding: 30,
+    borderRadius: 16,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 10,
+  },
+  nfcScanIcon: {
+    marginVertical: 20,
+  },
+  nfcScanTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  nfcScanSubtitle: {
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  nfcCancelButton: {
+    paddingHorizontal: 30,
+    paddingVertical: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  nfcCancelText: {
+    fontSize: 16,
+    fontWeight: '500',
   },
 });
 

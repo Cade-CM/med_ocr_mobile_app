@@ -108,6 +108,9 @@ export interface BackendMedication {
   is_active?: boolean;
   created_at?: string;
   updated_at?: string;
+  // RFID fields (may be stored locally or in database)
+  rfid_tag_id?: string;
+  requires_rfid_confirmation?: boolean;
 }
 
 /**

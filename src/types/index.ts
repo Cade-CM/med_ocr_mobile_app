@@ -224,6 +224,8 @@ export type RootStackParamList = {
   MedicationConfirmation: {
     medicationId: string;
     scheduledTime: Date;
+    requiresRFIDConfirmation?: boolean;
+    rfidTagId?: string;
   };
   AdherenceHistory: {
     medicationId: string;

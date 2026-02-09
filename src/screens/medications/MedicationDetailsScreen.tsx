@@ -110,6 +110,8 @@ const MedicationDetailsScreen: React.FC<Props> = ({route, navigation}) => {
     navigation.navigate('MedicationConfirmation', {
       medicationId: medication.id,
       scheduledTime: nextDose || new Date(),
+      requiresRFIDConfirmation: medication.requiresRFIDConfirmation,
+      rfidTagId: rfidTagId || undefined,
     });
   };
 

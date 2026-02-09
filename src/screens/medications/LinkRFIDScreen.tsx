@@ -54,15 +54,35 @@ const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
 
     setIsLinkingTag(true);
     try {
+      // First read the tag to get its ID
       const result = await NFCService.readTagWithTimeout(10000);
       
       if (result.success && result.tagId) {
         setRfidTagId(result.tagId);
-        Alert.alert(
-          'RFID Tag Linked',
-          `Tag ${result.tagId.substring(0, 8)}... has been linked to this medication.`,
-          [{text: 'OK'}]
+        
+        // Get medication_key for writing to tag
+        const medicationKey = medication.medication_key || medication.id;
+        
+        // Now write the medication data to the tag so we can identify it later
+        const writeSuccess = await NFCService.writeTag(
+          String(medicationKey),
+          medication.drugName
         );
+        
+        if (writeSuccess) {
+          Alert.alert(
+            'RFID Tag Linked',
+            `Tag ${result.tagId.substring(0, 8)}... has been linked to ${medication.drugName}.\n\nThis tag can now only be used for this medication.`,
+            [{text: 'OK'}]
+          );
+        } else {
+          // Tag was read but write failed - still usable via tagId match
+          Alert.alert(
+            'Tag Linked (Read-Only)',
+            `Tag ${result.tagId.substring(0, 8)}... has been linked to this medication.\n\n(Note: Could not write data to tag - it may be read-only)`,
+            [{text: 'OK'}]
+          );
+        }
       } else {
         Alert.alert(
           'Scan Failed',
@@ -91,9 +111,27 @@ const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
         {
           text: 'Remove',
           style: 'destructive',
-          onPress: () => {
-            setRfidTagId('');
-            setRequiresRFIDConfirmation(false);
+          onPress: async () => {
+            try {
+              // Update local state
+              setRfidTagId('');
+              setRequiresRFIDConfirmation(false);
+              
+              // Save immediately
+              const updatedMedication = {
+                ...medication,
+                rfidTagId: undefined,
+                requiresRFIDConfirmation: false,
+                ...(medication.medication_key ? { medication_key: medication.medication_key } : {}),
+                ...(medication.id ? { id: medication.id } : {}),
+              };
+              await StorageService.updateMedication(updatedMedication);
+              
+              Alert.alert('Success', 'RFID tag has been unlinked from this medication.');
+            } catch (error) {
+              console.error('Error removing RFID tag:', error);
+              Alert.alert('Error', 'Failed to remove RFID tag. Please try again.');
+            }
           },
         },
       ]

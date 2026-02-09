@@ -18,6 +18,10 @@
  * 
  * 4. INTENT FROM DATABASE - Schedule config comes from Medication object,
  *    not from AsyncStorage (prevents drift)
+ * 
+ * REFACTORED February 2026:
+ * Uses centralized notificationTime helpers to prevent timing drift.
+ * See notificationTime.ts for root cause analysis.
  * ============================================================================
  */
 
@@ -55,6 +59,12 @@ import {
   getIndexStats,
   clearIndexCache,
 } from './notificationIndex';
+import {
+  buildTriggerDate,
+  logSchedulingDebug,
+  isTriggerTimeValid,
+  NOTIFICATION_TIMING_DEBUG,
+} from './notificationTime';
 import { getUpcomingDoses } from '../../domain/scheduling';
 import { StorageService } from '../StorageService';
 
@@ -305,7 +315,15 @@ export async function scheduleMedicationNotifications(
     for (const doseTime of doses) {
       for (const offsetMinutes of offsets) {
         const notifKey = generateNotificationKey(medication.id, doseTime, offsetMinutes);
-        const triggerTime = new Date(doseTime.getTime() + offsetMinutes * 60 * 1000);
+        
+        // Use centralized buildTriggerDate for consistent computation
+        // This ensures seconds=0 and ms=0 are preserved from doseTime
+        const triggerTime = buildTriggerDate(doseTime, offsetMinutes);
+        
+        // Log detailed timing info for debugging (only when flag is enabled)
+        if (__DEV__ && NOTIFICATION_TIMING_DEBUG) {
+          logSchedulingDebug(medication.drugName, doseTime, offsetMinutes, triggerTime);
+        }
         
         // Skip if already scheduled (idempotency check)
         if (existingIndex[notifKey]) {
@@ -313,8 +331,7 @@ export async function scheduleMedicationNotifications(
         }
         
         // Skip if trigger time is in the past (with 30s grace period to avoid missing on-time notifications)
-        const GRACE_PERIOD_MS = 30 * 1000;
-        if (triggerTime.getTime() <= Date.now() - GRACE_PERIOD_MS) {
+        if (!isTriggerTimeValid(triggerTime, 30000)) {
           continue;
         }
         
@@ -379,9 +396,10 @@ export async function scheduleMedicationNotifications(
       if (__DEV__) {
         console.log(`[Scheduler] === Notifications scheduled for ${medication.drugName} ===`);
         scheduled.forEach(s => {
-          const offsetLabel = s.isConditional 
-            ? (s.triggerTime > new Date(s.triggerTime.getTime()) ? 'AFTER' : 'BEFORE')
-            : 'ON-TIME';
+          // Parse offset from key (format: medicationId|doseTimeISO|offset)
+          const keyParts = s.notifKey.split('|');
+          const offset = keyParts.length >= 3 ? parseInt(keyParts[2], 10) : 0;
+          const offsetLabel = offset < 0 ? 'BEFORE' : (offset === 0 ? 'ON-TIME' : 'AFTER');
           console.log(`  - ${offsetLabel}: ${s.triggerTime.toLocaleTimeString()} (key: ${s.notifKey})`);
         });
       }

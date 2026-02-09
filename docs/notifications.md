@@ -411,6 +411,65 @@ await NotificationService.displayTestNotification();
 1. Check device timezone setting
 2. Verify schedule times in medication are correct
 3. Check for DST transition issues (rare)
+4. **Enable timing debug logs** (see below)
+
+### Notifications Firing Early (~4 minutes)
+
+**Root Cause (Fixed February 2026):**
+
+This bug was caused by several issues in the time computation code:
+
+1. **Inconsistent `reminderTimes` parsing**: `storage/medications.ts` incorrectly converted "HH:MM" strings to Date objects using `new Date("08:00")`, which creates Invalid Date objects. The `StorageService.ts` kept them as strings (correct behavior).
+
+2. **Invalid Date handling**: When an Invalid Date was passed to the scheduling logic, `getHours()` and `getMinutes()` returned `NaN`, which propagated unpredictably through the date math.
+
+3. **Lack of centralized time computation**: Date/time math was scattered across multiple modules without consistent validation or seconds/milliseconds zeroing.
+
+**The Fix:**
+
+1. Created `notificationTime.ts` - a centralized module with pure functions for all time computation
+2. All time parsing now uses `parseTimeToComponents()` which explicitly handles:
+   - String "HH:MM" format
+   - Date objects (valid and invalid)
+   - ISO date strings
+   - Returns null for invalid inputs instead of silently using fallback values
+3. All dose date construction uses `buildDoseDate()` which explicitly sets seconds=0, ms=0
+4. All trigger time computation uses `buildTriggerDate()` for consistent offset application
+5. Fixed `storage/medications.ts` to keep `reminderTimes` as strings (matching `StorageService.ts`)
+
+**Verifying the Fix:**
+
+Run the unit tests:
+```bash
+npm test
+```
+
+Enable timing debug logs by editing `notificationTime.ts`:
+```typescript
+export const NOTIFICATION_TIMING_DEBUG = true; // Set to true
+```
+
+Then schedule notifications and check console output for detailed timing info:
+```
+[NotificationTime] SCHEDULING DEBUG
+============================================================
+Medication: Metformin
+Current time: 2:30:45 PM (2026-02-06T20:30:45.123Z)
+Device timezone: America/Chicago
+
+Dose Time:
+  Local: 2/7/2026, 8:00:00 AM
+  UTC:   2026-02-07T14:00:00.000Z
+  sec:   0 (should be 0)
+  ms:    0 (should be 0)
+
+Offset: 0 minutes
+
+Trigger Time:
+  Local: 2/7/2026, 8:00:00 AM
+  UTC:   2026-02-07T14:00:00.000Z
+============================================================
+```
 
 ### Conditional Notifications Not Cancelling
 
@@ -566,3 +625,72 @@ console.log(debug);
 const stats = await getIndexStats();
 // { notificationCount: 45, doseCount: 21, conditionalCount: 15, ... }
 ```
+
+### Timing Debug Mode
+
+For diagnosing timing issues, enable detailed debug logging:
+
+```typescript
+// In src/services/notifications/notificationTime.ts:
+export const NOTIFICATION_TIMING_DEBUG = true;
+```
+
+This outputs comprehensive timing information for every scheduled notification:
+- Input time specification
+- Parsed hours/minutes components
+- Computed dose date (local and UTC)
+- Computed trigger date with offset applied
+- Verification that seconds and milliseconds are zero
+- Device timezone
+
+**Example debug output:**
+```
+[NotificationTime] SCHEDULING DEBUG
+============================================================
+Medication: Aspirin
+Dose Time:
+  Local: 2/6/2026, 8:00:00 AM
+  sec:   0 (should be 0)
+  ms:    0 (should be 0)
+Offset: -5 minutes
+Trigger Time:
+  Local: 2/6/2026, 7:55:00 AM
+============================================================
+```
+
+Use `getTimingDebugInfo()` to programmatically inspect time computations:
+
+```typescript
+import { getTimingDebugInfo } from '@services/notifications';
+
+const info = getTimingDebugInfo('08:00', new Date(), 0);
+console.log(info);
+// {
+//   inputTime: '08:00',
+//   parsedComponents: { hours: 8, minutes: 0 },
+//   computedDoseTime: Date,
+//   computedTriggerTime: Date,
+//   isSecondsZero: true,
+//   isMsZero: true,
+//   deviceTimezone: 'America/Chicago',
+//   ...
+// }
+```
+
+## Unit Testing
+
+The notification time computation is fully unit tested. Run tests with:
+
+```bash
+npm test
+```
+
+Key test coverage includes:
+- Time parsing from various formats (HH:MM strings, Date objects, ISO strings)
+- Dose date construction with explicit seconds=0, ms=0 verification
+- Trigger date computation with offsets (-5, 0, +5 minutes)
+- Invalid input handling (null, Invalid Date, malformed strings)
+- DST transition handling (spring forward/fall back)
+- Root cause regression tests (verifies offset 0 is exactly at dose time)
+
+Tests are located in `__tests__/notifications/notificationTime.test.ts`.

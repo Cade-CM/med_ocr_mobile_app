@@ -60,6 +60,11 @@ export async function updateMedication(medication: Medication): Promise<void> {
 
 /**
  * Get all medications
+ * 
+ * FIXED February 2026:
+ * - Keep reminderTimes as-is (strings in "HH:MM" format)
+ * - Previously incorrectly converted to Date using new Date("HH:MM") which
+ *   creates Invalid Date objects, causing notification timing bugs
  */
 export async function getMedications(): Promise<Medication[]> {
   try {
@@ -76,13 +81,20 @@ export async function getMedications(): Promise<Medication[]> {
     if (!Array.isArray(medications)) return [];
     
     // Convert date strings back to Date objects
+    // NOTE: Keep reminderTimes as-is (strings in "HH:MM" format)
+    // The domain/scheduling module handles parsing these correctly
     return medications.map((med: any) => ({
       ...med,
       startDate: med.startDate ? new Date(med.startDate) : undefined,
       endDate: med.endDate ? new Date(med.endDate) : undefined,
+      // Keep reminderTimes as-is - do NOT convert to Date
+      // Previously: med.reminderTimes.map((time: string) => new Date(time))
+      // This was wrong because new Date("08:00") creates Invalid Date
       reminderTimes: Array.isArray(med.reminderTimes)
-        ? med.reminderTimes.map((time: string) => new Date(time))
+        ? med.reminderTimes
         : [],
+      // Preserve reminderDays if present
+      reminderDays: Array.isArray(med.reminderDays) ? med.reminderDays : undefined,
     }));
   } catch (error) {
     console.error('Error getting medications:', error);

@@ -3,6 +3,11 @@
  * 
  * Pure functions for computing upcoming doses and reminder triggers.
  * These functions are timezone-aware and handle DST transitions.
+ * 
+ * REFACTORED February 2026:
+ * Now uses centralized notificationTime helpers for all date/time computation.
+ * This ensures consistent behavior and prevents timing drift issues.
+ * See notificationTime.ts for the root cause analysis of the ~4 minute drift bug.
  */
 
 import { Medication, AdherenceRecord } from '@types';
@@ -17,6 +22,14 @@ import {
   getNotificationTypeFromOffset,
   isConditionalOffset,
 } from '../../services/notifications/notificationTypes';
+import {
+  parseTimeToComponents,
+  buildDoseDate,
+  buildTriggerDate,
+  isValidDate,
+  TimeComponents,
+  logSchedulingDebug,
+} from '../../services/notifications/notificationTime';
 
 /**
  * Compute upcoming doses for a medication within the scheduling window
@@ -24,6 +37,11 @@ import {
  * Design decision: Generate doses for the next N days (SCHEDULING_WINDOW_DAYS).
  * This allows for a rolling window of scheduled notifications that gets
  * refreshed daily.
+ * 
+ * REFACTORED February 2026:
+ * - Uses parseTimeToComponents for robust time parsing (handles invalid inputs)
+ * - Uses buildDoseDate to ensure seconds=0 and ms=0
+ * - Added explicit Invalid Date handling to prevent NaN propagation
  * 
  * @param medication - The medication to compute doses for
  * @param windowDays - Number of days to look ahead (default: 7)
@@ -41,33 +59,28 @@ export function getUpcomingDoses(
     return doses;
   }
   
-  // Get the base time components from reminder times
-  // Handle both string times ("08:00") and Date objects
-  const dailyTimes = reminderTimes.map(time => {
-    if (typeof time === 'string') {
-      // String format like "08:00" or "14:30"
-      const parts = time.split(':');
-      return {
-        hours: parseInt(parts[0] || '8', 10),
-        minutes: parseInt(parts[1] || '0', 10),
-      };
-    } else if (time instanceof Date) {
-      return {
-        hours: time.getHours(),
-        minutes: time.getMinutes(),
-      };
+  // Parse all reminder times to TimeComponents using the centralized helper
+  // This handles: "HH:MM" strings, Date objects, ISO strings, and Invalid Dates
+  // Invalid/unparseable times are filtered out (returns null from parseTimeToComponents)
+  const dailyTimes: TimeComponents[] = [];
+  for (const time of reminderTimes) {
+    const components = parseTimeToComponents(time);
+    if (components) {
+      dailyTimes.push(components);
     } else {
-      // Try parsing as Date
-      const d = new Date(time);
-      if (!isNaN(d.getTime())) {
-        return {
-          hours: d.getHours(),
-          minutes: d.getMinutes(),
-        };
+      // Log warning for invalid times (helps debug configuration issues)
+      if (__DEV__) {
+        console.warn('[Scheduling] Skipping invalid reminder time:', time);
       }
-      return { hours: 8, minutes: 0 }; // Fallback
     }
-  });
+  }
+  
+  if (dailyTimes.length === 0) {
+    if (__DEV__) {
+      console.warn('[Scheduling] No valid reminder times for medication:', medication.drugName);
+    }
+    return doses;
+  }
   
   // Generate doses for each day in the window
   for (let dayOffset = 0; dayOffset < windowDays; dayOffset++) {
@@ -83,8 +96,13 @@ export function getUpcomingDoses(
     }
     
     for (const time of dailyTimes) {
-      const doseTime = new Date(targetDate);
-      doseTime.setHours(time.hours, time.minutes, 0, 0);
+      // Use buildDoseDate to ensure seconds=0, ms=0
+      const doseTime = buildDoseDate(targetDate, time);
+      
+      // Skip if buildDoseDate returned null (shouldn't happen with valid TimeComponents)
+      if (!doseTime) {
+        continue;
+      }
       
       // Only include doses that are in the future (with small buffer for edge cases)
       // Allow doses up to 5 minutes in the past to handle race conditions
@@ -102,6 +120,9 @@ export function getUpcomingDoses(
 
 /**
  * Compute all reminder triggers for a dose based on offset configuration
+ * 
+ * REFACTORED February 2026:
+ * Uses buildTriggerDate for consistent offset computation.
  */
 export function computeReminderTriggers(
   medication: Medication,
@@ -115,7 +136,8 @@ export function computeReminderTriggers(
   const sortedOffsets = [...config.offsetsMinutes].sort((a, b) => a - b);
   
   for (const offsetMinutes of sortedOffsets) {
-    const triggerTime = new Date(doseTime.getTime() + offsetMinutes * 60 * 1000);
+    // Use centralized buildTriggerDate for consistent offset computation
+    const triggerTime = buildTriggerDate(doseTime, offsetMinutes);
     
     // Skip triggers in the past (with small buffer)
     if (triggerTime.getTime() < Date.now() - 60 * 1000) {

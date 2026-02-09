@@ -20,6 +20,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootStackParamList } from '@types';
 import { useTheme } from '../../context/ThemeContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAppData } from '../../context/AppDataContext';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type ViewType = 'daily' | 'weekly' | 'monthly';
@@ -31,6 +32,7 @@ const ScheduleCalendarScreen: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
+  const { medications: backendMeds } = useAppData();
   const [viewType, setViewType] = useState<ViewType>('daily');
   const [medications, setMedications] = useState<Medication[]>([]);
   const [preferences, setPreferences] = useState<UserPreferences>({
@@ -47,7 +49,7 @@ const ScheduleCalendarScreen: React.FC = () => {
     React.useCallback(() => {
       loadData();
       checkNFCAvailability();
-    }, [])
+    }, [backendMeds])
   );
   
   const checkNFCAvailability = async () => {
@@ -56,12 +58,48 @@ const ScheduleCalendarScreen: React.FC = () => {
   };
 
   const loadData = async () => {
-    const meds = await StorageService.getMedications();
-    setMedications(meds);
+    // Merge backend medications (source of truth for which meds exist)
+    // with local storage (source of truth for schedule data like reminderTimes/reminderDays/RFID).
+    // Only medications that exist in the backend are shown.
+    const localMeds = await StorageService.getMedications();
     const prefs = await StorageService.getUserPreferences();
     if (prefs) {
       setPreferences(prefs);
     }
+
+    // Build a lookup of local meds by stringified id and medication_key
+    const localLookup = new Map<string, Medication>();
+    for (const lm of localMeds) {
+      localLookup.set(String(lm.id), lm);
+      if (lm.medication_key) {
+        localLookup.set(lm.medication_key, lm);
+      }
+    }
+
+    // Map backend medications to the frontend Medication shape,
+    // merging schedule fields from local storage when available.
+    const merged: Medication[] = (backendMeds || []).map((bm: any) => {
+      const local = localLookup.get(String(bm.id)) ||
+                    (bm.medication_key ? localLookup.get(bm.medication_key) : undefined);
+      return {
+        id: String(bm.id),
+        user_key: bm.user_key,
+        medication_key: bm.medication_key ?? undefined,
+        drugName: bm.drug_name ?? '',
+        strength: bm.strength ?? '',
+        dosage: local?.dosage ?? bm.qty_text ?? '',
+        frequency: local?.frequency ?? bm.frequency_text ?? '',
+        instructions: local?.instructions ?? bm.instruction ?? '',
+        startDate: local?.startDate ?? new Date(),
+        reminderTimes: local?.reminderTimes ?? [],
+        reminderDays: local?.reminderDays ?? undefined,
+        rfidTagId: local?.rfidTagId ?? undefined,
+        requiresRFIDConfirmation: local?.requiresRFIDConfirmation ?? false,
+        isActive: bm.is_active ?? true,
+      } as Medication;
+    });
+
+    setMedications(merged);
   };
 
   const handleEditSchedule = () => {

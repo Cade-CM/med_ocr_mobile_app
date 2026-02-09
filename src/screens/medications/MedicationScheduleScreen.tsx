@@ -19,11 +19,13 @@ import {StorageService} from '@services/StorageService';
 import { NotificationService } from '@services/notifications';
 import {MaterialIcons as Icon} from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
+import { useAppData } from '../../context/AppDataContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MedicationSchedule'>;
 
 const MedicationScheduleScreen: React.FC<Props> = ({route, navigation}) => {
   const { colors, isDark } = useTheme();
+  const { refreshMedications } = useAppData();
   const {medication, editMode} = route.params;
   
   const [preferences, setPreferences] = useState<UserPreferences>(
@@ -192,12 +194,14 @@ const MedicationScheduleScreen: React.FC<Props> = ({route, navigation}) => {
   };
 
   const handleSave = async () => {
+    // Ensure ID is always a string for local storage consistency
+    const normalizedId = String(medication.id);
     const finalMedication = {
       ...medication,
+      id: normalizedId,
       reminderTimes: reminderTimes,
       reminderDays: selectedDays,
       ...(medication.medication_key ? { medication_key: medication.medication_key } : {}),
-      ...(medication.id ? { id: medication.id } : {}),
     } as Medication;
 
     let saveError = null;
@@ -207,39 +211,15 @@ const MedicationScheduleScreen: React.FC<Props> = ({route, navigation}) => {
           await StorageService.updateMedication(finalMedication);
           // Reschedule notifications - cancels old ones first, then schedules new
           await NotificationService.rescheduleMedicationReminders(finalMedication.id, finalMedication);
-        } catch (err) {
-          try {
-            const medsFromBackend = await import('@services/BackendService').then(m => m.fetchMedications());
-            const dbMed: any = medsFromBackend.find((m) => String(m.id) === String(medication.id));
-            if (dbMed) {
-              const mappedMed: Medication = {
-                id: String(dbMed.id),
-                user_key: dbMed.user_key,
-                drugName: dbMed.drug_name || dbMed.drugName || '',
-                dosage: dbMed.qty_text || dbMed.dosage || '',
-                frequency: dbMed.frequency_text || dbMed.frequency || '',
-                strength: dbMed.strength || '',
-                instructions: dbMed.instruction || dbMed.instructions || '',
-                reminderTimes: reminderTimes,
-                reminderDays: selectedDays,
-                startDate: new Date(),
-                medication_key: dbMed.medication_key,
-              };
-              await StorageService.saveMedication(mappedMed);
-              // Reschedule notifications - cancels old ones first
-              await NotificationService.rescheduleMedicationReminders(mappedMed.id, mappedMed);
-            } else {
-              if (medication) {
-                const medToSave = { ...medication, reminderTimes: reminderTimes, reminderDays: selectedDays };
-                await StorageService.saveMedication(medToSave);
-                // Reschedule notifications
-                await NotificationService.rescheduleMedicationReminders(medToSave.id, medToSave as Medication);
-              }
-            }
-          } catch (dbErr) {
-            saveError = dbErr;
-          }
+        } catch (err: any) {
+          console.warn('Local storage update failed, saving as new local entry:', err?.message);
+          // Local storage may not have this medication yet (e.g., came from backend only).
+          // Save it fresh locally instead of the fragile fetch-remap-save fallback.
+          await StorageService.saveMedication(finalMedication);
+          await NotificationService.rescheduleMedicationReminders(finalMedication.id, finalMedication);
         }
+        // Refresh backend context so HomeScreen reflects any changes
+        await refreshMedications();
         // Always navigate to Home after edit
         navigation.reset({
           index: 0,
@@ -253,16 +233,18 @@ const MedicationScheduleScreen: React.FC<Props> = ({route, navigation}) => {
         } catch (err) {
           saveError = err;
         }
+        // Refresh backend context so HomeScreen reflects new medication
+        await refreshMedications();
         // Always navigate to LinkRFID after save
         navigation.navigate('LinkRFID', {
           medication: finalMedication,
         });
       }
-    } catch (error) {
+    } catch (error: any) {
       saveError = error;
     }
     if (saveError) {
-      Alert.alert('Warning', `Medication was saved, but there was a problem: ${saveError.message || saveError}`);
+      Alert.alert('Warning', `Medication was saved, but there was a problem: ${(saveError as any).message || saveError}`);
     }
   };
 

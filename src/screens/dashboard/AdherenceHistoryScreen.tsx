@@ -57,7 +57,7 @@ const AdherenceHistoryScreen: React.FC<Props> = ({ route, navigation }) => {
       // Load adherence records
       const allRecords = await StorageService.getAdherenceRecords();
       const medRecords = allRecords
-        .filter(r => Array.isArray(r) ? r.medicationId === medicationId : false)
+        .filter(r => r.medicationId === medicationId)
         .sort((a, b) => new Date(b.scheduledTime).getTime() - new Date(a.scheduledTime).getTime());
       
       setRecords(medRecords);

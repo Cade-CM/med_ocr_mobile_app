@@ -96,8 +96,15 @@ const HomeScreen: React.FC = () => {
   }, [navigation]);
 
   const handleMedicationPress = useCallback((medication: any) => {
+    // Normalize the medication object for navigation:
+    // Backend medications have numeric `id` but the frontend type expects string.
+    // Ensure id is always a string to prevent type mismatch in downstream screens.
+    const normalized = {
+      ...medication,
+      id: String(medication.id),
+    };
     navigation.navigate('MedicationDetails', {
-      medication,
+      medication: normalized,
     });
   }, [navigation]);
 

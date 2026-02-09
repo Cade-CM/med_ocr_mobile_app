@@ -14,11 +14,13 @@ import {NFCService} from '@services/NFCService';
 import {StorageService} from '@services/StorageService';
 import {MaterialIcons as Icon} from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
+import { useAppData } from '../../context/AppDataContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LinkRFID'>;
 
 const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
   const { colors, isDark } = useTheme();
+  const { refreshMedications } = useAppData();
   const {medication} = route.params;
   
   const [rfidTagId, setRfidTagId] = useState<string>(medication.rfidTagId || '');
@@ -120,12 +122,13 @@ const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
               // Save immediately
               const updatedMedication = {
                 ...medication,
+                id: String(medication.id),
                 rfidTagId: undefined,
                 requiresRFIDConfirmation: false,
                 ...(medication.medication_key ? { medication_key: medication.medication_key } : {}),
-                ...(medication.id ? { id: medication.id } : {}),
               };
               await StorageService.updateMedication(updatedMedication);
+              await refreshMedications();
               
               Alert.alert('Success', 'RFID tag has been unlinked from this medication.');
             } catch (error) {
@@ -141,15 +144,16 @@ const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
   const handleSave = async () => {
     const updatedMedication = {
       ...medication,
+      id: String(medication.id), // Ensure string ID for local storage
       rfidTagId: rfidTagId || undefined,
       requiresRFIDConfirmation: requiresRFIDConfirmation,
       // Always preserve medication_key and id if present
       ...(medication.medication_key ? { medication_key: medication.medication_key } : {}),
-      ...(medication.id ? { id: medication.id } : {}),
     };
 
     try {
       await StorageService.updateMedication(updatedMedication);
+      await refreshMedications();
       Alert.alert(
         'Success',
         'RFID settings saved successfully!',

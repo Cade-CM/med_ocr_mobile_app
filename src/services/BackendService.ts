@@ -678,8 +678,13 @@ export async function updateMedication(payload: MedicationCreate & { id?: number
 
   if (error) {
     console.error('❌ Update medication error:', error);
-    // If update fails, try to create
-    return createMedication(payload);
+    // Only fall back to create if the record was genuinely not found (PGRST116)
+    // For any other error (network, permission, etc.) surface it to the caller
+    if (error.code === 'PGRST116') {
+      console.warn('⚠️ Medication not found for update, creating new record');
+      return createMedication(payload);
+    }
+    throw new Error(error.message);
   }
 
   console.log('✅ Medication updated:', data.id);

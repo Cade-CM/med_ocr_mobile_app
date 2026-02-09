@@ -315,11 +315,15 @@ const MedicationReviewScreen: React.FC<Props> = ({ route, navigation }) => {
           // Check if it's an auth error
           if (err instanceof AuthRequiredError || err?.message?.includes('not authenticated')) {
             Alert.alert('Session Expired', 'Please sign in again.');
+            setIsSaving(false);
             return;
           }
-          console.warn('DEBUG: Update failed, trying create:', err);
-          backendMed = await createMedication(medPayload);
-          console.log('DEBUG: createMedication response after failed update:', backendMed);
+          // Do NOT fallback to create — this is an edit, not a create.
+          // Creating would produce a duplicate record.
+          console.error('DEBUG: Update failed:', err);
+          setIsSaving(false);
+          Alert.alert('Update Failed', `Could not update medication: ${err.message || err}`);
+          return;
         }
       } else {
         console.log('DEBUG: Attempting to create medication with:', medPayload);

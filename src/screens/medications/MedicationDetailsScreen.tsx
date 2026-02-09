@@ -32,8 +32,12 @@ const MedicationDetailsScreen: React.FC<Props> = ({route, navigation}) => {
       const refreshMedication = async () => {
         try {
           const medications = await StorageService.getMedications();
+          // Use string comparison to handle numeric vs string ID mismatch
+          const initialId = String(initialMedication.id);
+          const initialMedKey = (initialMedication as any).medication_key;
           const fresh = medications.find(
-            (m) => m.id === initialMedication.id || m.medication_key === (initialMedication as any).medication_key
+            (m) => String(m.id) === initialId || 
+                   (initialMedKey && m.medication_key === initialMedKey)
           );
           if (fresh) {
             setMedication(fresh);
@@ -89,12 +93,16 @@ const MedicationDetailsScreen: React.FC<Props> = ({route, navigation}) => {
           onPress: async () => {
             try {
               const raw = medication as any;
-              const identifier = raw.medication_key || medication.medication_key || medication.id;
-              console.log('Deleting medication with identifier:', identifier);
+              // For backend deletion: prefer numeric id, then medication_key
+              const backendId = raw.id;
+              const identifier = raw.medication_key || medication.medication_key || backendId;
+              // For local storage deletion: always use string id
+              const localId = String(medication.id);
+              console.log('Deleting medication — backend identifier:', identifier, '| local id:', localId);
               // Cancel notifications for this medication
-              await NotificationService.cancelNotifications(medication.id);
+              await NotificationService.cancelNotifications(localId);
               await deleteMedication(identifier);
-              await StorageService.deleteMedication(String(medication.id));
+              await StorageService.deleteMedication(localId);
               navigation.goBack();
             } catch (error) {
               console.error('Error deleting medication:', error);

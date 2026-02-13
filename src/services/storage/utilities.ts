@@ -4,6 +4,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from './keys';
+import { logger } from '@utils/logger';
 
 /**
  * Clear all data for a specific user
@@ -16,10 +17,10 @@ export async function clearUserData(userId: string): Promise<void> {
     if (userKeys.length > 0) {
       await AsyncStorage.multiRemove(userKeys);
     }
-    
-    console.log(`Cleared ${userKeys.length} keys for user ${userId}`);
+
+    logger.info(`Cleared ${userKeys.length} keys for user ${userId}`);
   } catch (error) {
-    console.error('Error clearing user data:', error);
+    logger.error('Error clearing user data:', error);
     throw error;
   }
 }
@@ -41,10 +42,10 @@ export async function clearAllData(): Promise<void> {
     if (appKeys.length > 0) {
       await AsyncStorage.multiRemove(appKeys);
     }
-    
-    console.log(`Cleared ${appKeys.length} application keys`);
+
+    logger.info(`Cleared ${appKeys.length} application keys`);
   } catch (error) {
-    console.error('Error clearing all data:', error);
+    logger.error('Error clearing all data:', error);
     throw error;
   }
 }
@@ -55,9 +56,9 @@ export async function clearAllData(): Promise<void> {
 export async function clearAllUsersAndData(): Promise<void> {
   try {
     await AsyncStorage.clear();
-    console.log('Cleared all AsyncStorage data');
+    logger.info('Cleared all AsyncStorage data');
   } catch (error) {
-    console.error('Error clearing all users and data:', error);
+    logger.error('Error clearing all users and data:', error);
     throw error;
   }
 }
@@ -94,7 +95,7 @@ export async function getStorageStats(): Promise<{
       estimatedSize,
     };
   } catch (error) {
-    console.error('Error getting storage stats:', error);
+    logger.error('Error getting storage stats:', error);
     return {
       totalKeys: 0,
       appKeys: 0,
@@ -123,10 +124,10 @@ export async function exportUserData(userId: string): Promise<Record<string, any
         }
       }
     }
-    
+
     return data;
   } catch (error) {
-    console.error('Error exporting user data:', error);
+    logger.error('Error exporting user data:', error);
     throw error;
   }
 }
@@ -146,10 +147,10 @@ export async function importUserData(
     if (pairs.length > 0) {
       await AsyncStorage.multiSet(pairs);
     }
-    
-    console.log(`Imported ${pairs.length} keys for user ${userId}`);
+
+    logger.info(`Imported ${pairs.length} keys for user ${userId}`);
   } catch (error) {
-    console.error('Error importing user data:', error);
+    logger.error('Error importing user data:', error);
     throw error;
   }
 }

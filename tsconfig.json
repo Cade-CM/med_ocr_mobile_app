@@ -9,7 +9,9 @@
       "@screens/*": ["./src/screens/*"],
       "@config/*": ["./src/config/*"],
       "@components": ["./src/components"],
-      "@components/*": ["./src/components/*"]
+      "@components/*": ["./src/components/*"],
+      "@utils": ["./src/utils"],
+      "@utils/*": ["./src/utils/*"]
     }
   }
 }

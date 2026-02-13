@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Medication } from '@types';
 import { STORAGE_KEYS } from './keys';
 import { getCurrentUserId } from './user';
+import { logger } from '@utils/logger';
 
 /**
  * Get user-specific storage key
@@ -32,7 +33,7 @@ export async function saveMedication(medication: Medication): Promise<void> {
     const key = await getUserKey(STORAGE_KEYS.MEDICATIONS);
     await AsyncStorage.setItem(key, JSON.stringify(medications));
   } catch (error) {
-    console.error('Error saving medication:', error);
+    logger.error('Error saving medication:', error);
     throw error;
   }
 }
@@ -48,12 +49,12 @@ export async function updateMedication(medication: Medication): Promise<void> {
       medications[index] = medication;
     } else {
       medications.push(medication);
-      console.warn('Medication not found locally, adding as new:', medication);
+      logger.warn('Medication not found locally, adding as new:', medication);
     }
     const key = await getUserKey(STORAGE_KEYS.MEDICATIONS);
     await AsyncStorage.setItem(key, JSON.stringify(medications));
   } catch (error) {
-    console.error('Error updating medication:', error);
+    logger.error('Error updating medication:', error);
     throw error;
   }
 }
@@ -97,7 +98,7 @@ export async function getMedications(): Promise<Medication[]> {
       reminderDays: Array.isArray(med.reminderDays) ? med.reminderDays : undefined,
     }));
   } catch (error) {
-    console.error('Error getting medications:', error);
+    logger.error('Error getting medications:', error);
     return [];
   }
 }
@@ -113,7 +114,7 @@ export async function deleteMedication(medicationId: string): Promise<void> {
     const key = await getUserKey(STORAGE_KEYS.MEDICATIONS);
     await AsyncStorage.setItem(key, JSON.stringify(filtered));
   } catch (error) {
-    console.error('Error deleting medication:', error);
+    logger.error('Error deleting medication:', error);
     throw error;
   }
 }

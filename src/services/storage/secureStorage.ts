@@ -1,19 +1,20 @@
 /**
  * Secure Storage Service - Encrypted storage for sensitive data
- * 
+ *
  * Uses expo-secure-store which leverages:
  * - iOS: Keychain Services
  * - Android: Keystore System (encrypted SharedPreferences)
- * 
+ *
  * Use this for:
  * - Auth tokens
- * - User credentials  
+ * - User credentials
  * - Any PHI (medications, patient names, etc.)
- * 
+ *
  * Do NOT use AsyncStorage for sensitive data - it's unencrypted.
  */
 
 import * as SecureStore from 'expo-secure-store';
+import { logger } from '@utils/logger';
 
 // Secure storage keys
 export const SECURE_KEYS = {
@@ -38,7 +39,7 @@ export async function setSecureItem(key: string, value: string): Promise<void> {
   try {
     await SecureStore.setItemAsync(key, value);
   } catch (error) {
-    console.error(`SecureStore setItem error for ${key}:`, error);
+    logger.error(`SecureStore setItem error for ${key}:`, error);
     throw error;
   }
 }
@@ -50,7 +51,7 @@ export async function getSecureItem(key: string): Promise<string | null> {
   try {
     return await SecureStore.getItemAsync(key);
   } catch (error) {
-    console.error(`SecureStore getItem error for ${key}:`, error);
+    logger.error(`SecureStore getItem error for ${key}:`, error);
     return null;
   }
 }
@@ -62,7 +63,7 @@ export async function deleteSecureItem(key: string): Promise<void> {
   try {
     await SecureStore.deleteItemAsync(key);
   } catch (error) {
-    console.error(`SecureStore deleteItem error for ${key}:`, error);
+    logger.error(`SecureStore deleteItem error for ${key}:`, error);
     throw error;
   }
 }
@@ -84,7 +85,7 @@ export async function getSecureJSON<T>(key: string): Promise<T | null> {
   try {
     return JSON.parse(value) as T;
   } catch (error) {
-    console.error(`SecureStore JSON parse error for ${key}:`, error);
+    logger.error(`SecureStore JSON parse error for ${key}:`, error);
     return null;
   }
 }
@@ -102,8 +103,8 @@ export async function clearSecureStorage(): Promise<void> {
       // Ignore errors for keys that don't exist
     }
   }
-  
-  console.log('Cleared secure storage');
+
+  logger.info('Cleared secure storage');
 }
 
 /**
@@ -117,7 +118,7 @@ export async function storeAuthSession(session: {
   userKey: string;
   userId?: string;
 }): Promise<void> {
-  console.warn('storeAuthSession is deprecated - user_key should be derived from session');
+  logger.warn('storeAuthSession is deprecated - user_key should be derived from session');
   await setSecureItem(SECURE_KEYS.AUTH_TOKEN, session.accessToken);
   
   if (session.refreshToken) {

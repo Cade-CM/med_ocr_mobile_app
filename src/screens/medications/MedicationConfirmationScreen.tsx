@@ -17,6 +17,7 @@ import { StorageService } from '@services/StorageService';
 import * as BackendService from '@services/BackendService';
 import { useTheme } from '../../context/ThemeContext';
 import { onDoseMarkedTaken } from '@services/notifications';
+import { logger } from '@utils/logger';
 
 // Utility to map backend medication_key to frontend id
 function mapBackendMedication(med: any): Medication {
@@ -96,7 +97,7 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
   
   useEffect(() => {
     if (__DEV__) {
-      console.log('[MedConfirm] RFID auto-start check:', {
+      logger.debug('[MedConfirm] RFID auto-start check:', {
         routeRequiresRFID,
         routeRfidTagId: routeRfidTagId?.substring(0, 8),
         nfcSupported,
@@ -109,7 +110,7 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
     // hasAutoStarted is never reset to false — cancel keeps it true to prevent re-trigger
     if (shouldAutoStartRFID && !hasAutoStarted) {
       setHasAutoStarted(true);
-      if (__DEV__) console.log('[MedConfirm] Auto-starting RFID scan on mount...');
+      if (__DEV__) logger.info('[MedConfirm] Auto-starting RFID scan on mount...');
       startRFIDScan();
     }
   }, [shouldAutoStartRFID, hasAutoStarted]);
@@ -126,8 +127,8 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
     setIsScanning(true);
     setShowConfirmationSuccess(false);
     setRfidScanAttempts(prev => prev + 1);
-    
-    if (__DEV__) console.log('[MedConfirm] Starting RFID scan, session:', currentSession, 'rfidTagId:', rfidTagIdToMatch);
+
+    if (__DEV__) logger.debug('[MedConfirm] Starting RFID scan, session:', currentSession, 'rfidTagId:', rfidTagIdToMatch);
     
     // Cancel any pending NFC operation first
     await NFCService.cancel();
@@ -137,21 +138,21 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
     
     // Bail if session was superseded during the delay
     if (scanSessionRef.current !== currentSession) {
-      if (__DEV__) console.log('[MedConfirm] Session invalidated during setup, aborting');
+      if (__DEV__) logger.debug('[MedConfirm] Session invalidated during setup, aborting');
       return;
     }
     
     try {
       // Wait indefinitely until user taps tag or cancels
       const result = await NFCService.readTagUntilCancelled();
-      
+
       // Ignore result if session is stale or component unmounted
       if (scanSessionRef.current !== currentSession || !mountedRef.current) {
-        if (__DEV__) console.log('[MedConfirm] Stale scan session or unmounted, ignoring result');
+        if (__DEV__) logger.debug('[MedConfirm] Stale scan session or unmounted, ignoring result');
         return;
       }
-      
-      if (__DEV__) console.log('[MedConfirm] Scan result:', result);
+
+      if (__DEV__) logger.debug('[MedConfirm] Scan result:', result);
       
       if (!result.success) {
         // User cancelled or error occurred
@@ -159,7 +160,7 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
           // User pressed cancel - just close overlay, stay on confirmation page
           setIsScanning(false);
           setShowConfirmationSuccess(false);
-          if (__DEV__) console.log('[MedConfirm] Scan cancelled, overlay dismissed');
+          if (__DEV__) logger.debug('[MedConfirm] Scan cancelled, overlay dismissed');
           return;
         }
         // Other error - show alert and let user retry
@@ -176,28 +177,28 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
       const currentMed = medicationRef.current;
       const expectedMedKey = currentMed?.medication_key || currentMed?.id || medicationId;
       const tagMedKeyMatches = result.medicationKey && String(result.medicationKey) === String(expectedMedKey);
-      
-      if (__DEV__) console.log('[MedConfirm] Tag match check:', { tagIdMatches, tagMedKeyMatches, expectedMedKey });
+
+      if (__DEV__) logger.debug('[MedConfirm] Tag match check:', { tagIdMatches, tagMedKeyMatches, expectedMedKey });
       
       // Accept if either physical tag ID or medication key matches
       if (tagIdMatches || tagMedKeyMatches) {
         // Wait for medication to load if it hasn't yet (uses ref to see live state)
         if (!medicationRef.current) {
-          if (__DEV__) console.log('[MedConfirm] Waiting for medication data to load...');
+          if (__DEV__) logger.debug('[MedConfirm] Waiting for medication data to load...');
           let attempts = 0;
           while (!medicationRef.current && attempts < 20) {
             await new Promise(resolve => setTimeout(resolve, 250));
             attempts++;
           }
           if (!medicationRef.current) {
-            if (__DEV__) console.log('[MedConfirm] Medication data never loaded, cannot confirm');
+            if (__DEV__) logger.warn('[MedConfirm] Medication data never loaded, cannot confirm');
             if (mountedRef.current) setIsScanning(false);
             Alert.alert('Error', 'Medication data not available. Please try again.');
             return;
           }
         }
-        
-        if (__DEV__) console.log('[MedConfirm] Tag matched! Showing success and confirming dose...');
+
+        if (__DEV__) logger.info('[MedConfirm] Tag matched! Showing success and confirming dose...');
         
         // Transition overlay to success state BEFORE clearing isScanning
         // This prevents a render gap where the overlay disappears
@@ -229,8 +230,8 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
         } else {
           errorMessage = `This tag doesn't match ${medName}. Make sure you're scanning the correct medication.`;
         }
-        
-        if (__DEV__) console.log('[MedConfirm] Wrong tag scanned:', errorMessage);
+
+        if (__DEV__) logger.warn('[MedConfirm] Wrong tag scanned:', errorMessage);
         
         Alert.alert(
           'Wrong Medication',
@@ -244,7 +245,7 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
     } catch (error: any) {
       // If session is stale or unmounted, silently exit
       if (scanSessionRef.current !== currentSession || !mountedRef.current) return;
-      if (__DEV__) console.error('[MedConfirm] Error scanning RFID:', error);
+      if (__DEV__) logger.error('[MedConfirm] Error scanning RFID:', error);
       setIsScanning(false);
       Alert.alert('Error', 'Failed to scan RFID tag', [
         { text: 'Try Again', onPress: startRFIDScan },
@@ -254,7 +255,7 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
   };
 
   const cancelRFIDScan = async () => {
-    if (__DEV__) console.log('[MedConfirm] Cancel pressed, stopping NFC scan');
+    if (__DEV__) logger.debug('[MedConfirm] Cancel pressed, stopping NFC scan');
     // Invalidate the current scan session so stale results are ignored
     scanSessionRef.current++;
     await NFCService.cancel();
@@ -263,7 +264,7 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
       setShowConfirmationSuccess(false);
     }
     // NOTE: Do NOT reset hasAutoStarted — that would re-trigger the auto-start useEffect
-    if (__DEV__) console.log('[MedConfirm] Cancel complete, overlay dismissed');
+    if (__DEV__) logger.debug('[MedConfirm] Cancel complete, overlay dismissed');
   };
 
   const loadData = async () => {
@@ -274,10 +275,10 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
       
       // Also load local medications (which have RFID settings)
       const localMeds = await StorageService.getMedications();
-      
+
       if (__DEV__) {
-        console.log('[MedConfirm] Looking for medication:', medicationId);
-        console.log('[MedConfirm] Local medications with RFID:', localMeds.filter(m => m.rfidTagId).map(m => ({
+        logger.debug('[MedConfirm] Looking for medication:', medicationId);
+        logger.debug('[MedConfirm] Local medications with RFID:', localMeds.filter(m => m.rfidTagId).map(m => ({
           id: m.id,
           drugName: m.drugName,
           rfidTagId: m.rfidTagId,
@@ -302,9 +303,9 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
         String(m.id) === String(medicationId) ||
         String((m as any).medication_key) === String(medicationId)
       );
-      
+
       if (!foundMed) {
-        console.warn('MedicationConfirmationScreen: Medication not found for id:', medicationId);
+        logger.warn('MedicationConfirmationScreen: Medication not found for id:', medicationId);
         // Also try to find in raw backend meds by medication_key
         const backendMed = backendMeds.find(m => 
           String(m.medication_key) === String(medicationId) ||
@@ -334,9 +335,9 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
           requiresRFIDConfirmation: localMed.requiresRFIDConfirmation ?? foundMed.requiresRFIDConfirmation,
         };
       }
-      
+
       if (__DEV__ && foundMed) {
-        console.log('[MedConfirm] Final medication. requiresRFIDConfirmation:', foundMed.requiresRFIDConfirmation, 'rfidTagId:', foundMed.rfidTagId);
+        logger.debug('[MedConfirm] Final medication. requiresRFIDConfirmation:', foundMed.requiresRFIDConfirmation, 'rfidTagId:', foundMed.rfidTagId);
       }
       
       if (foundMed) {
@@ -361,7 +362,7 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
       const prefs = await StorageService.getUserPreferences();
       setPreferences(prefs);
     } catch (error) {
-      console.error('Error loading data:', error);
+      logger.error('Error loading data:', error);
       Alert.alert('Error', 'Failed to load medication information');
     } finally {
       setIsLoading(false);
@@ -371,9 +372,9 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
   const checkNFCSupport = async () => {
     const supported = await NFCService.initialize();
     setNfcSupported(supported);
-    
+
     if (!supported) {
-      console.log('⚠️ NFC not supported - will use manual confirmation only');
+      logger.warn('NFC not supported - will use manual confirmation only');
     }
   };
 
@@ -426,7 +427,7 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
     // Use ref to read the latest medication state (avoids stale closure from auto-start)
     const med = medicationRef.current;
     if (!med) {
-      if (__DEV__) console.log('[MedConfirm] confirmMedication called but medication is null, aborting');
+      if (__DEV__) logger.warn('[MedConfirm] confirmMedication called but medication is null, aborting');
       return;
     }
     // Ensure medication_key is present in medication object
@@ -434,8 +435,8 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
       ...med,
       medication_key: med.medication_key
     };
-    
-    if (__DEV__) console.log('[MedConfirm] Confirming medication:', med.drugName, 'method:', method);
+
+    if (__DEV__) logger.info('[MedConfirm] Confirming medication:', med.drugName, 'method:', method);
     
     setIsConfirming(true);
     
@@ -464,14 +465,14 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
       };
 
       await StorageService.saveAdherenceRecord(record);
-      if (__DEV__) console.log('[MedConfirm] Adherence record saved');
+      if (__DEV__) logger.debug('[MedConfirm] Adherence record saved');
 
       // Cancel conditional "after" notifications for this dose
       try {
         await onDoseMarkedTaken(med.id, scheduled);
-        if (__DEV__) console.log('[MedConfirm] Conditional notifications cancelled');
+        if (__DEV__) logger.debug('[MedConfirm] Conditional notifications cancelled');
       } catch (notifError) {
-        console.warn('Failed to cancel conditional notifications:', notifError);
+        logger.warn('Failed to cancel conditional notifications:', notifError);
       }
 
       // Log event to backend - no user_key needed, service uses session
@@ -488,12 +489,12 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
             rfid_tag_id: tagId,
           },
         };
-        if (__DEV__) console.log('[MedConfirm] Logging med event:', eventPayload);
+        if (__DEV__) logger.debug('[MedConfirm] Logging med event:', eventPayload);
         try {
           await logMedEvent(eventPayload);
-          if (__DEV__) console.log('[MedConfirm] Med event logged successfully');
+          if (__DEV__) logger.debug('[MedConfirm] Med event logged successfully');
         } catch (err: any) {
-          console.warn('Failed to log med event:', err);
+          logger.warn('Failed to log med event:', err);
         }
       }
 
@@ -502,7 +503,7 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
       // For RFID confirmation, show success animation then auto-navigate
       if (method === 'rfid') {
         setShowConfirmationSuccess(true);
-        if (__DEV__) console.log('[MedConfirm] Success overlay shown, navigating back in 1.5s');
+        if (__DEV__) logger.info('[MedConfirm] Success overlay shown, navigating back in 1.5s');
         setTimeout(() => {
           if (mountedRef.current) navigation.goBack();
         }, 1500);
@@ -528,7 +529,7 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
       }
 
     } catch (error) {
-      console.error('Error confirming medication:', error);
+      logger.error('Error confirming medication:', error);
       Alert.alert('Error', 'Failed to record medication confirmation');
     } finally {
       setIsConfirming(false);
@@ -560,7 +561,7 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
               Alert.alert('Dose Skipped', 'This dose has been marked as skipped.');
               navigation.goBack();
             } catch (error) {
-              console.error('Error skipping dose:', error);
+              logger.error('Error skipping dose:', error);
               Alert.alert('Error', 'Failed to record skipped dose');
             }
           },

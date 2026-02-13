@@ -13,6 +13,7 @@ import * as SecureStore from 'expo-secure-store';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { Database } from './supabase.types';
+import { logger } from '@utils/logger';
 
 // Supabase project credentials
 const SUPABASE_URL = Constants.expoConfig?.extra?.supabaseUrl || 'https://sxucfwshtvskoqvisbeu.supabase.co';
@@ -32,7 +33,7 @@ const SecureStoreAdapter = {
       }
       return await SecureStore.getItemAsync(key);
     } catch (error) {
-      console.error('SecureStore getItem error:', error);
+      logger.error('SecureStore getItem error', error);
       return null;
     }
   },
@@ -44,7 +45,7 @@ const SecureStoreAdapter = {
       }
       await SecureStore.setItemAsync(key, value);
     } catch (error) {
-      console.error('SecureStore setItem error:', error);
+      logger.error('SecureStore setItem error', error);
     }
   },
   removeItem: async (key: string): Promise<void> => {
@@ -55,7 +56,7 @@ const SecureStoreAdapter = {
       }
       await SecureStore.deleteItemAsync(key);
     } catch (error) {
-      console.error('SecureStore removeItem error:', error);
+      logger.error('SecureStore removeItem error', error);
     }
   },
 };

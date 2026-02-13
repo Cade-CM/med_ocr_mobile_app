@@ -1,9 +1,11 @@
 import {StorageService} from './StorageService';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { logger } from '@utils/logger';
 
 /**
  * Medication Database - Common drug names, strengths, and forms
  * Used to validate and correct OCR parsing errors
- * Fetches data from online APIs to reduce storage requirements
+ * Fetches data from online APIs and caches to AsyncStorage for offline use
  */
 
 export class MedicationDatabase {
@@ -13,6 +15,12 @@ export class MedicationDatabase {
   private static lastNameCache: Set<string> | null = null;
   private static cacheTimestamp: number = 0;
   private static readonly CACHE_DURATION = 24 * 60 * 60 * 1000; // 24 hours
+
+  // AsyncStorage keys for persistent cache
+  private static readonly STORAGE_KEY_MEDICATIONS = '@medication_db_medications';
+  private static readonly STORAGE_KEY_FIRST_NAMES = '@medication_db_first_names';
+  private static readonly STORAGE_KEY_LAST_NAMES = '@medication_db_last_names';
+  private static readonly STORAGE_KEY_TIMESTAMP = '@medication_db_timestamp';
 
   // Common medication forms
   static readonly MEDICATION_FORMS = new Set([
@@ -104,29 +112,29 @@ export class MedicationDatabase {
             cleanedMeds.forEach(med => allMedications.add(med));
             if (Array.isArray(cleanedMeds) && cleanedMeds.length > 0) {
               successCount++;
-              console.log(`Fetched ${Array.isArray(cleanedMeds) ? cleanedMeds.length : 0} medications from source ${successCount} (total: ${allMedications.size})`);
+              logger.info(`Fetched ${Array.isArray(cleanedMeds) ? cleanedMeds.length : 0} medications from source ${successCount} (total: ${allMedications.size})`);
             }
-            
+
             // OPTIMIZATION: Early exit if we have enough medications
             if (allMedications.size >= MIN_MEDICATIONS && successCount >= 2) {
-              console.log(`✓ Early exit: ${allMedications.size} medications from ${successCount} sources is sufficient`);
+              logger.info(`Early exit: ${allMedications.size} medications from ${successCount} sources is sufficient`);
               break;
             }
           }
         } catch (error) {
-          console.warn(`Failed to fetch from source: ${url}`, error);
+          logger.warn(`Failed to fetch from source: ${url}`, { error });
           continue; // Try next source
         }
       }
 
       if (successCount > 0 && allMedications.size > 0) {
-        console.log(`Total medications fetched: ${allMedications.size} from ${successCount} sources`);
+        logger.info(`Total medications fetched: ${allMedications.size} from ${successCount} sources`);
         return allMedications;
       }
 
       throw new Error('All medication sources failed');
     } catch (error) {
-      console.error('❌ CRITICAL: Failed to fetch online medication database:', error);
+      logger.error('CRITICAL: Failed to fetch online medication database', { error });
       throw new Error('Medication database unavailable - please check internet connection and API sources');
     }
   }
@@ -166,7 +174,7 @@ export class MedicationDatabase {
 
       throw new Error('All sources failed');
     } catch (error) {
-      console.error('❌ CRITICAL: Failed to fetch online first names database:', error);
+      logger.error('CRITICAL: Failed to fetch online first names database', { error });
       throw new Error('First names database unavailable - please check internet connection');
     }
   }
@@ -203,7 +211,7 @@ export class MedicationDatabase {
 
       throw new Error('All sources failed');
     } catch (error) {
-      console.error('❌ CRITICAL: Failed to fetch online last names database:', error);
+      logger.error('CRITICAL: Failed to fetch online last names database', { error });
       throw new Error('Last names database unavailable - please check internet connection');
     }
   }
@@ -219,15 +227,104 @@ export class MedicationDatabase {
   }
 
   /**
-   * Refresh cache from online sources
+   * Load cache from AsyncStorage
+   * @returns true if cache was loaded successfully and is still valid
+   */
+  private static async loadCacheFromStorage(): Promise<boolean> {
+    try {
+      const [medicationsStr, firstNamesStr, lastNamesStr, timestampStr] = await Promise.all([
+        AsyncStorage.getItem(this.STORAGE_KEY_MEDICATIONS),
+        AsyncStorage.getItem(this.STORAGE_KEY_FIRST_NAMES),
+        AsyncStorage.getItem(this.STORAGE_KEY_LAST_NAMES),
+        AsyncStorage.getItem(this.STORAGE_KEY_TIMESTAMP),
+      ]);
+
+      if (!medicationsStr || !firstNamesStr || !lastNamesStr || !timestampStr) {
+        logger.debug('No cached medication database found in storage');
+        return false;
+      }
+
+      const timestamp = parseInt(timestampStr, 10);
+      const age = Date.now() - timestamp;
+
+      // Check if cache is expired
+      if (age >= this.CACHE_DURATION) {
+        logger.debug(`Cached medication database expired (${Math.round(age / 1000 / 60 / 60)}h old)`);
+        return false;
+      }
+
+      // Parse cached data
+      const medications = JSON.parse(medicationsStr);
+      const firstNames = JSON.parse(firstNamesStr);
+      const lastNames = JSON.parse(lastNamesStr);
+
+      // Restore Sets from arrays
+      this.medicationCache = new Set(medications);
+      this.firstNameCache = new Set(firstNames);
+      this.lastNameCache = new Set(lastNames);
+      this.cacheTimestamp = timestamp;
+
+      logger.info('Loaded medication database from storage', {
+        medications: this.medicationCache.size,
+        firstNames: this.firstNameCache.size,
+        lastNames: this.lastNameCache.size,
+        ageHours: Math.round(age / 1000 / 60 / 60),
+      });
+
+      return true;
+    } catch (error) {
+      logger.warn('Failed to load medication database from storage', { error });
+      return false;
+    }
+  }
+
+  /**
+   * Save cache to AsyncStorage for offline access
+   */
+  private static async saveCacheToStorage(): Promise<void> {
+    try {
+      if (!this.medicationCache || !this.firstNameCache || !this.lastNameCache) {
+        return;
+      }
+
+      // Convert Sets to arrays for JSON serialization
+      const medicationsArray = Array.from(this.medicationCache);
+      const firstNamesArray = Array.from(this.firstNameCache);
+      const lastNamesArray = Array.from(this.lastNameCache);
+
+      await Promise.all([
+        AsyncStorage.setItem(this.STORAGE_KEY_MEDICATIONS, JSON.stringify(medicationsArray)),
+        AsyncStorage.setItem(this.STORAGE_KEY_FIRST_NAMES, JSON.stringify(firstNamesArray)),
+        AsyncStorage.setItem(this.STORAGE_KEY_LAST_NAMES, JSON.stringify(lastNamesArray)),
+        AsyncStorage.setItem(this.STORAGE_KEY_TIMESTAMP, this.cacheTimestamp.toString()),
+      ]);
+
+      logger.info('Saved medication database to storage');
+    } catch (error) {
+      logger.warn('Failed to save medication database to storage', { error });
+    }
+  }
+
+  /**
+   * Refresh cache from AsyncStorage or online sources
+   * Priority: 1) In-memory cache, 2) AsyncStorage, 3) Online fetch
    */
   private static async refreshCache(): Promise<void> {
+    // 1. Check in-memory cache first (fastest)
     if (this.isCacheValid()) {
-      console.log('📦 Using cached medication database');
+      logger.debug('Using in-memory medication database cache');
       return; // Cache still valid
     }
 
-    console.log('🔄 Fetching medication databases from online sources...');
+    // 2. Try loading from AsyncStorage (fast, offline-capable)
+    const loadedFromStorage = await this.loadCacheFromStorage();
+    if (loadedFromStorage && this.isCacheValid()) {
+      logger.debug('Using persisted medication database from AsyncStorage');
+      return; // Loaded valid cache from storage
+    }
+
+    // 3. Fetch from online sources (slow, requires internet)
+    logger.info('Fetching medication databases from online sources...');
     try {
       // Fetch all databases in parallel
       const [medications, firstNames, lastNames] = await Promise.all([
@@ -241,14 +338,42 @@ export class MedicationDatabase {
       this.lastNameCache = lastNames;
       this.cacheTimestamp = Date.now();
 
-      console.log('Database cache refreshed:', {
+      logger.info('Database cache refreshed from online sources', {
         medications: medications.size,
         firstNames: firstNames.size,
         lastNames: lastNames.size,
       });
+
+      // Save to AsyncStorage for next time (fire and forget)
+      this.saveCacheToStorage().catch(err =>
+        logger.warn('Failed to persist cache to storage', { error: err })
+      );
     } catch (error) {
-      console.error('❌ CRITICAL: Failed to refresh database cache:', error);
+      logger.error('CRITICAL: Failed to refresh database cache', { error });
       throw error; // Propagate error to alert developer
+    }
+  }
+
+  /**
+   * Clear all caches (in-memory and AsyncStorage)
+   * Useful for debugging or forcing a refresh
+   */
+  public static async clearCache(): Promise<void> {
+    this.medicationCache = null;
+    this.firstNameCache = null;
+    this.lastNameCache = null;
+    this.cacheTimestamp = 0;
+
+    try {
+      await Promise.all([
+        AsyncStorage.removeItem(this.STORAGE_KEY_MEDICATIONS),
+        AsyncStorage.removeItem(this.STORAGE_KEY_FIRST_NAMES),
+        AsyncStorage.removeItem(this.STORAGE_KEY_LAST_NAMES),
+        AsyncStorage.removeItem(this.STORAGE_KEY_TIMESTAMP),
+      ]);
+      logger.info('Cleared medication database cache');
+    } catch (error) {
+      logger.warn('Failed to clear cache from storage', { error });
     }
   }
 
@@ -292,11 +417,11 @@ export class MedicationDatabase {
   static async isKnownLocalPatient(firstName: string, lastName: string): Promise<boolean> {
     const normalizedFirst = firstName.toUpperCase();
     const normalizedLast = lastName.toUpperCase();
-    
-    console.log(`🔍 Checking local patient database for: "${firstName} ${lastName}"`);
-    
+
+    logger.debug(`Checking local patient database for: "${firstName} ${lastName}"`);
+
     const localPatients = await StorageService.getPatientNames();
-    console.log(`📦 Local database has ${Array.isArray(localPatients) ? localPatients.length : 0} patient(s)`);
+    logger.debug(`Local database has ${Array.isArray(localPatients) ? localPatients.length : 0} patient(s)`);
     
     for (const patient of localPatients) {
       const localFirst = patient.firstName.toUpperCase();
@@ -304,21 +429,21 @@ export class MedicationDatabase {
       
       // Exact match
       if (localFirst === normalizedFirst && localLast === normalizedLast) {
-        console.log(`✅ Exact match found in local DB: "${firstName} ${lastName}"`);
+        logger.debug(`Exact match found in local DB: "${firstName} ${lastName}"`);
         return true;
       }
-      
+
       // Fuzzy match with 85% similarity
       const firstSimilarity = this.calculateSimilarity(normalizedFirst, localFirst);
       const lastSimilarity = this.calculateSimilarity(normalizedLast, localLast);
-      
+
       if (firstSimilarity >= 85 && lastSimilarity >= 85) {
-        console.log(`✅ Fuzzy match found in local DB: "${firstName} ${lastName}" ~= "${patient.firstName} ${patient.lastName}" (${firstSimilarity.toFixed(1)}%/${lastSimilarity.toFixed(1)}%)`);
+        logger.debug(`Fuzzy match found in local DB: "${firstName} ${lastName}" ~= "${patient.firstName} ${patient.lastName}" (${firstSimilarity.toFixed(1)}%/${lastSimilarity.toFixed(1)}%)`);
         return true;
       }
     }
-    
-    console.log(`⚠️ "${firstName} ${lastName}" not found in local database`);
+
+    logger.debug(`"${firstName} ${lastName}" not found in local database`);
     return false;
   }
 
@@ -340,30 +465,30 @@ export class MedicationDatabase {
     // Common short first names that aren't medications
     const commonNames = new Set(['CADE', 'JOHN', 'JANE', 'MARY', 'JOSE', 'JUAN', 'MIKE', 'DAVE', 'SARA', 'ANNA']);
     if (commonNames.has(normalized)) {
-      console.log(`⚠️ "${word}" is a common name (skipped medication check)`);
+      logger.debug(`"${word}" is a common name (skipped medication check)`);
       return false;
     }
-    
+
     const medications = await this.getMedications();
-    console.log(`🔍 Checking if "${word}" is a medication (${medications.size} drugs in database)`);
+    logger.debug(`Checking if "${word}" is a medication (${medications.size} drugs in database)`);
     
     // Exact match - immediate return
     if (medications.has(normalized)) {
-      console.log(`✓ Exact match: "${word}" is a medication`);
+      logger.debug(`Exact match: "${word}" is a medication`);
       return true;
     }
-    
+
     // Fuzzy match with 90% similarity threshold
     // OPTIMIZATION: Early exit as soon as we find a match
     for (const med of medications) {
       const similarity = this.calculateSimilarity(normalized, med);
       if (similarity >= 90) {
-        console.log(`✓ Fuzzy matched medication: "${word}" ~= "${med}" (${similarity.toFixed(1)}% similar)`);
+        logger.debug(`Fuzzy matched medication: "${word}" ~= "${med}" (${similarity.toFixed(1)}% similar)`);
         return true; // Early exit - no need to check remaining medications
       }
     }
-    
-    console.log(`⚠️ "${word}" not a medication (highest similarity < 90%)`);
+
+    logger.debug(`"${word}" not a medication (highest similarity < 90%)`);
     return false;
   }
 
@@ -407,11 +532,11 @@ export class MedicationDatabase {
     for (const name of names) {
       const similarity = this.calculateSimilarity(normalized, name);
       if (similarity >= 85) {
-        console.log(`✓ Fuzzy matched first name: "${word}" ~= "${name}" (${similarity.toFixed(1)}% similar)`);
+        logger.debug(`Fuzzy matched first name: "${word}" ~= "${name}" (${similarity.toFixed(1)}% similar)`);
         return true;
       }
     }
-    
+
     return false;
   }
 
@@ -447,11 +572,11 @@ export class MedicationDatabase {
     for (const name of names) {
       const similarity = this.calculateSimilarity(normalized, name);
       if (similarity >= 85) {
-        console.log(`✓ Fuzzy matched last name: "${word}" ~= "${name}" (${similarity.toFixed(1)}% similar)`);
+        logger.debug(`Fuzzy matched last name: "${word}" ~= "${name}" (${similarity.toFixed(1)}% similar)`);
         return true;
       }
     }
-    
+
     return false;
   }
 
@@ -464,22 +589,22 @@ export class MedicationDatabase {
     // First check local database of known patient names (from login)
     const isKnown = await StorageService.isKnownPatientName(firstName, lastName);
     if (isKnown) {
-      console.log(`✓ Found in local patient database: "${firstName} ${lastName}"`);
+      logger.debug(`Found in local patient database: "${firstName} ${lastName}"`);
       return true;
     }
-    
+
     // Check online name databases with fuzzy matching
     const [isFirst, isLast] = await Promise.all([
       this.isFirstName(firstName),
       this.isLastName(lastName),
     ]);
-    
+
     // Accept if either name matches (some people have unusual first or last names)
     if (isFirst || isLast) {
-      console.log(`✓ Validated person name: "${firstName} ${lastName}" (first=${isFirst}, last=${isLast})`);
+      logger.debug(`Validated person name: "${firstName} ${lastName}" (first=${isFirst}, last=${isLast})`);
       return true;
     }
-    
+
     return false;
   }
 
@@ -499,16 +624,17 @@ export class MedicationDatabase {
     
     // Exact match first
     if (medications.has(normalized)) {
-      console.log(`✓ Exact medication match: "${input}" = "${normalized}"`);
+      logger.debug(`Exact medication match: "${input}" = "${normalized}"`);
       return normalized;
     }
-    
+
     // Split input into words
     const inputWords = normalized.split(/\s+/).filter(w => typeof w === 'string' && w.length > 0);
     const firstWord = inputWords[0];
     const secondWord = Array.isArray(inputWords) && inputWords.length > 1 ? inputWords[1] : undefined;
-    
-    console.log(`🔍 Two-stage matching: first="${firstWord}", second="${secondWord || '(none)'}"`);
+
+    logger.debug(`Two-stage matching: first="${firstWord}", second="${secondWord || '(none)'}"`);
+
     
     // Stage 1: Find medications where first word matches >= 90%
     const firstWordMatches: Array<{medication: string, firstSimilarity: number}> = [];
@@ -528,23 +654,23 @@ export class MedicationDatabase {
     }
     
     if (Array.isArray(firstWordMatches) && firstWordMatches.length === 0) {
-      console.log(`⚠️ No first word match found (need >= 90% similarity for "${firstWord}")`);
-      
+      logger.debug(`No first word match found (need >= 90% similarity for "${firstWord}")`);
+
       // Fallback: Look for medications that start with the same prefix (at least 4 chars)
       if (typeof firstWord === 'string' && firstWord.length >= 4) {
         const prefix = firstWord.substring(0, 4);
         for (const med of medications) {
           if (med.startsWith(prefix)) {
-            console.log(`✓ Prefix matched medication: "${input}" ~= "${med}" (prefix: ${prefix})`);
+            logger.debug(`Prefix matched medication: "${input}" ~= "${med}" (prefix: ${prefix})`);
             return med;
           }
         }
       }
-      
+
       return undefined;
     }
-    
-    console.log(`✓ Found ${Array.isArray(firstWordMatches) ? firstWordMatches.length : 0} medication(s) with first word >= 90% match`);
+
+    logger.debug(`Found ${Array.isArray(firstWordMatches) ? firstWordMatches.length : 0} medication(s) with first word >= 90% match`);
     
     // Stage 2: If input has second word, find best match with second word >= 10%
     if (secondWord) {
@@ -558,9 +684,9 @@ export class MedicationDatabase {
         if (Array.isArray(medWords) && medWords.length > 1) {
           const medSecondWord = medWords[1];
           const secondSimilarity = this.calculateSimilarity(secondWord, medSecondWord);
-          
-          console.log(`  📊 "${match.medication}": first=${match.firstSimilarity.toFixed(1)}%, second=${secondSimilarity.toFixed(1)}%`);
-          
+
+          logger.debug(`"${match.medication}": first=${match.firstSimilarity.toFixed(1)}%, second=${secondSimilarity.toFixed(1)}%`);
+
           if (secondSimilarity >= 10) {
             // Prefer higher second word similarity, then higher first word similarity
             if (secondSimilarity > bestSecondSimilarity || 
@@ -572,33 +698,33 @@ export class MedicationDatabase {
           }
         } else {
           // Single-word medication - only use if no multi-word match found
-          console.log(`  📊 "${match.medication}": single word, first=${match.firstSimilarity.toFixed(1)}%`);
+          logger.debug(`"${match.medication}": single word, first=${match.firstSimilarity.toFixed(1)}%`);
           if (!bestMatch) {
             bestMatch = match.medication;
             bestFirstSimilarity = match.firstSimilarity;
           }
         }
       }
-      
+
       if (bestMatch) {
         if (bestSecondSimilarity > 0) {
-          console.log(`✓ Two-stage match: "${input}" -> "${bestMatch}" (first: ${bestFirstSimilarity.toFixed(1)}%, second: ${bestSecondSimilarity.toFixed(1)}%)`);
+          logger.debug(`Two-stage match: "${input}" -> "${bestMatch}" (first: ${bestFirstSimilarity.toFixed(1)}%, second: ${bestSecondSimilarity.toFixed(1)}%)`);
         } else {
-          console.log(`✓ Single-word match: "${input}" -> "${bestMatch}" (first: ${bestFirstSimilarity.toFixed(1)}%)`);
+          logger.debug(`Single-word match: "${input}" -> "${bestMatch}" (first: ${bestFirstSimilarity.toFixed(1)}%)`);
         }
         return bestMatch;
       }
-      
-      console.log(`⚠️ No second word match found (need >= 10% similarity for "${secondWord}")`);
+
+      logger.debug(`No second word match found (need >= 10% similarity for "${secondWord}")`);
       return undefined;
     }
-    
+
     // No second word in input - return best first word match
-    const bestMatch = firstWordMatches.reduce((best, current) => 
+    const bestMatch = firstWordMatches.reduce((best, current) =>
       current.firstSimilarity > best.firstSimilarity ? current : best
     );
-    
-    console.log(`✓ Single-word match: "${input}" -> "${bestMatch.medication}" (${bestMatch.firstSimilarity.toFixed(1)}%)`);
+
+    logger.debug(`Single-word match: "${input}" -> "${bestMatch.medication}" (${bestMatch.firstSimilarity.toFixed(1)}%)`);
     return bestMatch.medication;
   }
 

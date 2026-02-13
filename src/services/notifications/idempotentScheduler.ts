@@ -67,6 +67,7 @@ import {
 } from './notificationTime';
 import { getUpcomingDoses } from '../../domain/scheduling';
 import { StorageService } from '../StorageService';
+import { logger } from '@utils/logger';
 
 // ============================================================================
 // Scheduling Mutex & Debounce
@@ -85,16 +86,16 @@ async function withSchedulingLock<T>(
     const now = Date.now();
     if (now - lastSchedulingRun < DEBOUNCE_MS) {
       if (__DEV__) {
-        console.log('[Scheduler] Skipping - ran recently');
+        logger.debug('[Scheduler] Skipping - ran recently');
       }
       // Return a "no-op" result (caller should handle this)
       return { success: true, scheduledCount: 0, cancelledCount: 0, errors: [] } as T;
     }
   }
-  
+
   if (isSchedulingInProgress) {
     if (__DEV__) {
-      console.log('[Scheduler] Scheduling already in progress, waiting...');
+      logger.debug('[Scheduler] Scheduling already in progress, waiting...');
     }
     // Wait for current scheduling to complete
     await new Promise(resolve => {
@@ -214,12 +215,12 @@ async function scheduleExpoNotification(
     
     if (__DEV__) {
       const scheduledStr = scheduleTrigger.toLocaleTimeString();
-      console.log(`[Scheduler] Scheduled "${content.title}" for ${scheduledStr} (offset: ${offsetMinutes}min)`);
+      logger.debug(`[Scheduler] Scheduled "${content.title}" for ${scheduledStr} (offset: ${offsetMinutes}min)`);
     }
-    
+
     return expoId;
   } catch (error) {
-    console.error('[Scheduler] Failed to schedule notification:', error);
+    logger.error('[Scheduler] Failed to schedule notification:', error);
     return null;
   }
 }
@@ -267,7 +268,7 @@ export async function scheduleMedicationNotifications(
   // Skip if notifications disabled
   if (medication.notificationsEnabled === false) {
     if (__DEV__) {
-      console.log(`[Scheduler] Notifications disabled for ${medication.drugName}`);
+      logger.debug(`[Scheduler] Notifications disabled for ${medication.drugName}`);
     }
     return result;
   }
@@ -284,18 +285,18 @@ export async function scheduleMedicationNotifications(
     const doses = getUpcomingDoses(medication, SCHEDULING_WINDOW_DAYS);
     
     if (__DEV__) {
-      console.log(`[Scheduler] === Scheduling ${medication.drugName} ===`);
-      console.log(`  Configured reminder times (raw): ${JSON.stringify(medication.reminderTimes)}`);
-      console.log(`  Offsets to use: ${offsets.join(', ')}min`);
+      logger.debug(`[Scheduler] === Scheduling ${medication.drugName} ===`);
+      logger.debug(`  Configured reminder times (raw): ${JSON.stringify(medication.reminderTimes)}`);
+      logger.debug(`  Offsets to use: ${offsets.join(', ')}min`);
       if (doses.length > 0) {
-        console.log(`  Next 3 doses:`);
-        doses.slice(0, 3).forEach((d, i) => console.log(`    ${i + 1}. ${d.toLocaleString()}`));
+        logger.debug(`  Next 3 doses:`);
+        doses.slice(0, 3).forEach((d, i) => logger.debug(`    ${i + 1}. ${d.toLocaleString()}`));
       }
     }
-    
+
     if (doses.length === 0) {
       if (__DEV__) {
-        console.log(`[Scheduler] No upcoming doses for ${medication.drugName}`);
+        logger.debug(`[Scheduler] No upcoming doses for ${medication.drugName}`);
       }
       return result;
     }
@@ -346,7 +347,7 @@ export async function scheduleMedicationNotifications(
     
     if (toSchedule.length === 0) {
       if (__DEV__) {
-        console.log(`[Scheduler] All notifications already scheduled for ${medication.drugName}`);
+        logger.debug(`[Scheduler] All notifications already scheduled for ${medication.drugName}`);
       }
       return result;
     }
@@ -394,24 +395,24 @@ export async function scheduleMedicationNotifications(
       
       // Enhanced debug logging to track all scheduled notifications
       if (__DEV__) {
-        console.log(`[Scheduler] === Notifications scheduled for ${medication.drugName} ===`);
+        logger.debug(`[Scheduler] === Notifications scheduled for ${medication.drugName} ===`);
         scheduled.forEach(s => {
           // Parse offset from key (format: medicationId|doseTimeISO|offset)
           const keyParts = s.notifKey.split('|');
           const offset = keyParts.length >= 3 ? parseInt(keyParts[2], 10) : 0;
           const offsetLabel = offset < 0 ? 'BEFORE' : (offset === 0 ? 'ON-TIME' : 'AFTER');
-          console.log(`  - ${offsetLabel}: ${s.triggerTime.toLocaleTimeString()} (key: ${s.notifKey})`);
+          logger.debug(`  - ${offsetLabel}: ${s.triggerTime.toLocaleTimeString()} (key: ${s.notifKey})`);
         });
       }
     }
-    
+
     if (__DEV__) {
-      console.log(`[Scheduler] Scheduled ${result.scheduledCount} new notifications for ${medication.drugName}`);
+      logger.debug(`[Scheduler] Scheduled ${result.scheduledCount} new notifications for ${medication.drugName}`);
     }
   } catch (error) {
     result.success = false;
     result.errors.push(`Failed to schedule ${medication.drugName}: ${error}`);
-    console.error('[Scheduler] Error scheduling medication:', error);
+    logger.error('[Scheduler] Error scheduling medication:', error);
   }
   
   return result;
@@ -434,12 +435,12 @@ export async function cancelMedicationNotifications(
     );
     
     if (__DEV__ && expoIds.length > 0) {
-      console.log(`[Scheduler] Cancelled ${expoIds.length} notifications for medication ${medicationId}`);
+      logger.debug(`[Scheduler] Cancelled ${expoIds.length} notifications for medication ${medicationId}`);
     }
-    
+
     return expoIds.length;
   } catch (error) {
-    console.error('[Scheduler] Error cancelling medication notifications:', error);
+    logger.error('[Scheduler] Error cancelling medication notifications:', error);
     return 0;
   }
 }
@@ -464,12 +465,12 @@ export async function cancelConditionalNotificationsForDose(
     );
     
     if (__DEV__ && expoIds.length > 0) {
-      console.log(`[Scheduler] Cancelled ${expoIds.length} conditional notifications for dose`);
+      logger.debug(`[Scheduler] Cancelled ${expoIds.length} conditional notifications for dose`);
     }
-    
+
     return expoIds.length;
   } catch (error) {
-    console.error('[Scheduler] Error cancelling conditional notifications:', error);
+    logger.error('[Scheduler] Error cancelling conditional notifications:', error);
     return 0;
   }
 }
@@ -493,12 +494,12 @@ export async function cancelAllNotificationsForDose(
     );
     
     if (__DEV__ && expoIds.length > 0) {
-      console.log(`[Scheduler] Cancelled ${expoIds.length} notifications for confirmed dose`);
+      logger.debug(`[Scheduler] Cancelled ${expoIds.length} notifications for confirmed dose`);
     }
-    
+
     return expoIds.length;
   } catch (error) {
-    console.error('[Scheduler] Error cancelling dose notifications:', error);
+    logger.error('[Scheduler] Error cancelling dose notifications:', error);
     return 0;
   }
 }
@@ -541,7 +542,7 @@ async function scheduleAllNotificationsInternal(): Promise<SchedulingResult> {
     const tzChanged = await hasTimezoneChanged();
     if (tzChanged) {
       if (__DEV__) {
-        console.log('[Scheduler] Timezone changed, full reschedule needed');
+        logger.info('[Scheduler] Timezone changed, full reschedule needed');
       }
       // Cancel all and reschedule
       await Notifications.cancelAllScheduledNotificationsAsync();
@@ -564,7 +565,7 @@ async function scheduleAllNotificationsInternal(): Promise<SchedulingResult> {
     
     if (scheduleChanged && !tzChanged) {
       if (__DEV__) {
-        console.log('[Scheduler] Schedule configuration changed, reconciling...');
+        logger.info('[Scheduler] Schedule configuration changed, reconciling...');
       }
       // Cancel notifications for medications that might have changed
       // The idempotent scheduling will only add what's missing
@@ -617,13 +618,13 @@ async function scheduleAllNotificationsInternal(): Promise<SchedulingResult> {
     const endTime = performance.now();
     
     if (__DEV__) {
-      console.log(`[Scheduler] Completed in ${(endTime - startTime).toFixed(1)}ms`);
-      console.log(`[Scheduler] Scheduled: ${result.scheduledCount}, Cancelled: ${result.cancelledCount}`);
+      logger.debug(`[Scheduler] Completed in ${(endTime - startTime).toFixed(1)}ms`);
+      logger.info(`[Scheduler] Scheduled: ${result.scheduledCount}, Cancelled: ${result.cancelledCount}`);
     }
   } catch (error) {
     result.success = false;
     result.errors.push(`Bulk scheduling failed: ${error}`);
-    console.error('[Scheduler] Error in bulk scheduling:', error);
+    logger.error('[Scheduler] Error in bulk scheduling:', error);
   }
   
   return result;
@@ -636,13 +637,13 @@ async function scheduleAllNotificationsInternal(): Promise<SchedulingResult> {
 export async function forceReschedule(): Promise<SchedulingResult> {
   return withSchedulingLock(async () => {
     if (__DEV__) {
-      console.log('[Scheduler] Force reschedule requested');
+      logger.info('[Scheduler] Force reschedule requested');
     }
-    
+
     // First, log what we're about to cancel
     const existing = await Notifications.getAllScheduledNotificationsAsync();
     if (__DEV__) {
-      console.log(`[Scheduler] Cancelling ${existing.length} existing notifications...`);
+      logger.debug(`[Scheduler] Cancelling ${existing.length} existing notifications...`);
       // Count old DAILY triggers vs new DATE triggers
       let dailyCount = 0;
       let dateCount = 0;
@@ -655,9 +656,9 @@ export async function forceReschedule(): Promise<SchedulingResult> {
         }
       });
       if (dailyCount > 0) {
-        console.log(`[Scheduler] ⚠️ Found ${dailyCount} old DAILY triggers that will be removed`);
+        logger.warn(`[Scheduler] Found ${dailyCount} old DAILY triggers that will be removed`);
       }
-      console.log(`[Scheduler] ${dateCount} DATE triggers will be rescheduled`);
+      logger.debug(`[Scheduler] ${dateCount} DATE triggers will be rescheduled`);
     }
     
     // Cancel all Expo notifications
@@ -679,12 +680,12 @@ export async function cancelAllNotifications(): Promise<void> {
     await Notifications.cancelAllScheduledNotificationsAsync();
     await clearAllNotifications();
     clearIndexCache();
-    
+
     if (__DEV__) {
-      console.log('[Scheduler] Cancelled all notifications');
+      logger.info('[Scheduler] Cancelled all notifications');
     }
   } catch (error) {
-    console.error('[Scheduler] Error cancelling all notifications:', error);
+    logger.error('[Scheduler] Error cancelling all notifications:', error);
   }
 }
 
@@ -696,7 +697,7 @@ export async function getScheduledNotificationCount(): Promise<number> {
     const notifications = await Notifications.getAllScheduledNotificationsAsync();
     return notifications.length;
   } catch (error) {
-    console.error('[Scheduler] Error getting notification count:', error);
+    logger.error('[Scheduler] Error getting notification count:', error);
     return 0;
   }
 }
@@ -748,20 +749,20 @@ export async function rescheduleMedication(
  */
 export async function reconcileNotifications(): Promise<SchedulingResult> {
   if (__DEV__) {
-    console.log('[Scheduler] Starting reconciliation...');
+    logger.info('[Scheduler] Starting reconciliation...');
   }
-  
+
   // Get what Expo thinks is scheduled
   const expoNotifications = await Notifications.getAllScheduledNotificationsAsync();
   const expoIds = new Set(expoNotifications.map(n => n.identifier));
-  
+
   // Debug: Log all currently scheduled Expo notifications
   if (__DEV__) {
-    console.log(`[Scheduler] Expo has ${expoNotifications.length} notifications scheduled:`);
+    logger.debug(`[Scheduler] Expo has ${expoNotifications.length} notifications scheduled:`);
     expoNotifications.forEach((n, i) => {
       const data = n.content.data;
       const trigger = n.trigger as { type?: string; value?: number; hour?: number; minute?: number } | null;
-      
+
       // Identify trigger type - DAILY triggers are from the OLD system and should be cancelled
       let triggerInfo: string;
       if (trigger?.type === 'date' && trigger.value) {
@@ -771,8 +772,8 @@ export async function reconcileNotifications(): Promise<SchedulingResult> {
       } else {
         triggerInfo = `${trigger?.type || 'unknown'} trigger`;
       }
-      
-      console.log(`  ${i + 1}. ${n.content.title} | ${triggerInfo} | med: ${data?.medicationName || data?.medicationId}`);
+
+      logger.debug(`  ${i + 1}. ${n.content.title} | ${triggerInfo} | med: ${data?.medicationName || data?.medicationId}`);
     });
   }
   
@@ -787,9 +788,9 @@ export async function reconcileNotifications(): Promise<SchedulingResult> {
   const stale = Object.entries(index).filter(([_, entry]) => !expoIds.has(entry.expoId));
   
   if (__DEV__) {
-    console.log(`[Scheduler] Found ${orphaned.length} orphaned, ${stale.length} stale entries`);
+    logger.debug(`[Scheduler] Found ${orphaned.length} orphaned, ${stale.length} stale entries`);
     if (orphaned.length > 0) {
-      console.log('[Scheduler] Orphaned notifications will be cancelled');
+      logger.debug('[Scheduler] Orphaned notifications will be cancelled');
     }
   }
   

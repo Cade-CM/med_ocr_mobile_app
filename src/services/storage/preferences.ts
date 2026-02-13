@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { UserPreferences } from '@types';
 import { STORAGE_KEYS } from './keys';
 import { getCurrentUserId } from './user';
+import { logger } from '@utils/logger';
 
 /**
  * User settings interface (app-level, not personal preferences)
@@ -57,7 +58,7 @@ export async function saveUserPreferences(preferences: UserPreferences): Promise
     const key = await getUserKey(STORAGE_KEYS.USER_PREFERENCES);
     await AsyncStorage.setItem(key, JSON.stringify(preferences));
   } catch (error) {
-    console.error('Error saving user preferences:', error);
+    logger.error('Error saving user preferences:', error);
     throw error;
   }
 }
@@ -70,10 +71,10 @@ export async function getUserPreferences(): Promise<UserPreferences> {
     const key = await getUserKey(STORAGE_KEYS.USER_PREFERENCES);
     const data = await AsyncStorage.getItem(key);
     if (!data) return DEFAULT_PREFERENCES;
-    
+
     return { ...DEFAULT_PREFERENCES, ...JSON.parse(data) };
   } catch (error) {
-    console.error('Error getting user preferences:', error);
+    logger.error('Error getting user preferences:', error);
     return DEFAULT_PREFERENCES;
   }
 }
@@ -97,7 +98,7 @@ export async function saveUserSettings(settings: UserSettings): Promise<void> {
     const key = await getUserKey(STORAGE_KEYS.USER_SETTINGS);
     await AsyncStorage.setItem(key, JSON.stringify(settings));
   } catch (error) {
-    console.error('Error saving user settings:', error);
+    logger.error('Error saving user settings:', error);
     throw error;
   }
 }
@@ -110,10 +111,10 @@ export async function getUserSettings(): Promise<UserSettings> {
     const key = await getUserKey(STORAGE_KEYS.USER_SETTINGS);
     const data = await AsyncStorage.getItem(key);
     if (!data) return DEFAULT_SETTINGS;
-    
+
     return { ...DEFAULT_SETTINGS, ...JSON.parse(data) };
   } catch (error) {
-    console.error('Error getting user settings:', error);
+    logger.error('Error getting user settings:', error);
     return DEFAULT_SETTINGS;
   }
 }

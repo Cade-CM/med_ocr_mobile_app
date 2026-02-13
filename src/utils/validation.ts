@@ -1,12 +1,12 @@
 /**
  * Zod Schema Validation - Treat OCR output and API responses as untrusted input
- * 
+ *
  * All external data should be validated before use:
  * - OCR text output
  * - LLM parsed results
  * - Supabase API responses
  * - User input
- * 
+ *
  * This prevents:
  * - Injection attacks
  * - Type confusion
@@ -15,6 +15,7 @@
  */
 
 import { z } from 'zod';
+import { logger } from '@utils/logger';
 
 // =============================================================================
 // Common Validators
@@ -228,7 +229,7 @@ export function validateOcrResult(data: unknown): z.infer<typeof OcrParsedMedica
   try {
     return OcrParsedMedicationSchema.parse(data);
   } catch (error) {
-    console.warn('OCR result validation failed:', error);
+    logger.warn('OCR result validation failed', error);
     return null;
   }
 }

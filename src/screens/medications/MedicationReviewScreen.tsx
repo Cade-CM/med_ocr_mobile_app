@@ -20,6 +20,7 @@ import { createMedication, updateMedication, MedicationCreate } from '@services/
 import { AuthRequiredError } from '@services/AuthService';
 import { MaterialIcons as Icon } from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
+import { logger } from '@utils/logger';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MedicationReview'>;
 
@@ -55,7 +56,7 @@ const MedicationReviewScreen: React.FC<Props> = ({ route, navigation }) => {
         confidence: 100,
       };
     } else if (initialParsedData) {
-      console.log('MedicationReviewScreen: Using LLM-parsed data from server');
+      logger.info('MedicationReviewScreen: Using LLM-parsed data from server');
       return initialParsedData;
     } else {
       return {
@@ -106,9 +107,9 @@ const MedicationReviewScreen: React.FC<Props> = ({ route, navigation }) => {
   useEffect(() => {
     const parseInitialData = async () => {
       if (!editMode && !initialParsedData && rawOcrText) {
-        console.log('MedicationReviewScreen: Initial parse (client-side fallback)');
+        logger.info('MedicationReviewScreen: Initial parse (client-side fallback)');
         const parsed = await OCRService.parseMedicationLabel(rawOcrText || '');
-        console.log('MedicationReviewScreen: Parsed data:', parsed);
+        logger.debug('MedicationReviewScreen: Parsed data:', parsed);
 
         setParsedData(parsed);
         setPatientName(parsed.patientName || '');
@@ -213,9 +214,9 @@ const MedicationReviewScreen: React.FC<Props> = ({ route, navigation }) => {
   useEffect(() => {
     const reparseData = async () => {
       if (!editMode && !initialParsedData && rawOcrText) {
-        console.log('MedicationReviewScreen: Reparsing due to new OCR text');
+        logger.info('MedicationReviewScreen: Reparsing due to new OCR text');
         const newParsed = await OCRService.parseMedicationLabel(rawOcrText || '');
-        console.log('MedicationReviewScreen: New parsed data:', newParsed);
+        logger.debug('MedicationReviewScreen: New parsed data:', newParsed);
 
         setParsedData(newParsed);
         setPatientName(newParsed.patientName || '');
@@ -252,11 +253,11 @@ const MedicationReviewScreen: React.FC<Props> = ({ route, navigation }) => {
   }, [rawOcrText, editMode, initialParsedData]);
 
   const handleContinue = async () => {
-    console.log('DEBUG: handleContinue called');
-    console.log('DEBUG: patientName value:', patientName);
-    
+    logger.debug('handleContinue called');
+    logger.debug('patientName value:', patientName);
+
     // Debug: Show we're in the function
-    console.log('DEBUG: Checking required fields...');
+    logger.debug('Checking required fields...');
     
     if (!drugName.trim()) {
       Alert.alert('Required Field', 'Please enter the medication name.');
@@ -271,11 +272,11 @@ const MedicationReviewScreen: React.FC<Props> = ({ route, navigation }) => {
       return;
     }
 
-    console.log('DEBUG: All required fields present, proceeding...');
+    logger.debug('All required fields present, proceeding...');
 
     // Prevent double-taps
     if (isSaving) {
-      console.log('DEBUG: Already saving, ignoring tap');
+      logger.debug('Already saving, ignoring tap');
       return;
     }
     setIsSaving(true);
@@ -298,7 +299,7 @@ const MedicationReviewScreen: React.FC<Props> = ({ route, navigation }) => {
         : {}),
       ...(existingMedication?.id ? { id: existingMedication.id } : {}),
     };
-    console.log('DEBUG: medPayload for backend:', medPayload);
+    logger.debug('medPayload for backend:', medPayload);
 
     try {
       let backendMed;
@@ -307,10 +308,10 @@ const MedicationReviewScreen: React.FC<Props> = ({ route, navigation }) => {
           ...medPayload,
           is_active: true,
         };
-        console.log('DEBUG: Attempting to update medication with:', medUpdatePayload);
+        logger.debug('Attempting to update medication with:', medUpdatePayload);
         try {
           backendMed = await updateMedication(medUpdatePayload);
-          console.log('DEBUG: updateMedication response:', backendMed);
+          logger.debug('updateMedication response:', backendMed);
         } catch (err: any) {
           // Check if it's an auth error
           if (err instanceof AuthRequiredError || err?.message?.includes('not authenticated')) {
@@ -320,19 +321,19 @@ const MedicationReviewScreen: React.FC<Props> = ({ route, navigation }) => {
           }
           // Do NOT fallback to create — this is an edit, not a create.
           // Creating would produce a duplicate record.
-          console.error('DEBUG: Update failed:', err);
+          logger.error('Update failed:', err);
           setIsSaving(false);
           Alert.alert('Update Failed', `Could not update medication: ${err.message || err}`);
           return;
         }
       } else {
-        console.log('DEBUG: Attempting to create medication with:', medPayload);
+        logger.debug('Attempting to create medication with:', medPayload);
         backendMed = await createMedication(medPayload);
-        console.log('DEBUG: createMedication response:', backendMed);
+        logger.debug('createMedication response:', backendMed);
       }
 
       if (!backendMed || !backendMed.id) {
-        console.error('DEBUG: No medication returned from backend:', backendMed);
+        logger.error('No medication returned from backend:', backendMed);
         Alert.alert('Error', 'No medication returned from backend. Please check server logs.');
         return;
       }
@@ -364,14 +365,14 @@ const MedicationReviewScreen: React.FC<Props> = ({ route, navigation }) => {
           backendMed.medication_key ?? existingMedication?.medication_key;
       }
 
-      console.log('DEBUG: Navigating to MedicationSchedule with:', mappedMedication);
+      logger.debug('Navigating to MedicationSchedule with:', mappedMedication);
       navigation.navigate('MedicationSchedule', {
         medication: mappedMedication,
         editMode: !!editMode,
       });
       await refreshMedications();
     } catch (error) {
-      console.error('DEBUG: Error saving medication in backend:', error);
+      logger.error('Error saving medication in backend:', error);
       setIsSaving(false);
       Alert.alert(
         'Error Saving',

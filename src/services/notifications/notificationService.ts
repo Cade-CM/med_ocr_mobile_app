@@ -56,6 +56,7 @@ import {
   needsRefresh,
   generateDoseKey,
 } from './notificationIndex';
+import { logger } from '@utils/logger';
 
 // Configure notification behavior
 Notifications.setNotificationHandler({
@@ -119,7 +120,7 @@ export async function requestPermissions(): Promise<boolean> {
   });
   
   if (__DEV__) {
-    console.log(`[NotificationService] Permission status: ${status}`);
+    logger.debug(`[NotificationService] Permission status: ${status}`);
   }
   
   // On Android, also request scheduling permission for exact alarms
@@ -140,14 +141,14 @@ async function requestSchedulingPermission(): Promise<void> {
     const settings = await Notifications.getPermissionsAsync();
     
     if (__DEV__) {
-      console.log('[NotificationService] Scheduling permission check:', settings);
+      logger.debug('[NotificationService] Scheduling permission check:', settings);
     }
-    
+
     // On Android 12+, Expo handles this through the manifest permission
     // We added SCHEDULE_EXACT_ALARM in app.json
     // If exact alarms are disabled by user, notifications may be delayed
   } catch (error) {
-    console.error('[NotificationService] Error checking scheduling permission:', error);
+    logger.error('[NotificationService] Error checking scheduling permission:', error);
   }
 }
 
@@ -186,7 +187,7 @@ async function setupAndroidNotificationChannel(): Promise<void> {
     });
     
     if (__DEV__) {
-      console.log('[NotificationService] Android notification channel created with MAX importance');
+      logger.info('[NotificationService] Android notification channel created with MAX importance');
     }
   }
 }
@@ -205,7 +206,7 @@ async function setupAndroidNotificationChannel(): Promise<void> {
 export async function initialize(): Promise<boolean> {
   if (isInitialized) {
     if (__DEV__) {
-      console.log('[NotificationService] Already initialized');
+      logger.debug('[NotificationService] Already initialized');
     }
     return true;
   }
@@ -219,7 +220,7 @@ export async function initialize(): Promise<boolean> {
     
     if (!granted) {
       if (__DEV__) {
-        console.log('[NotificationService] Permissions not granted');
+        logger.debug('[NotificationService] Permissions not granted');
       }
       // We still initialize, but scheduling will be skipped
     }
@@ -237,16 +238,16 @@ export async function initialize(): Promise<boolean> {
     }
     
     isInitialized = true;
-    
+
     if (__DEV__) {
-      console.log('[NotificationService] Initialized successfully');
+      logger.info('[NotificationService] Initialized successfully');
       // List all pending notifications for debugging
       await listPendingNotifications();
     }
-    
+
     return granted;
   } catch (error) {
-    console.error('[NotificationService] Initialization error:', error);
+    logger.error('[NotificationService] Initialization error:', error);
     return false;
   }
 }
@@ -269,12 +270,12 @@ export async function cleanup(): Promise<void> {
     }
     
     isInitialized = false;
-    
+
     if (__DEV__) {
-      console.log('[NotificationService] Cleaned up');
+      logger.info('[NotificationService] Cleaned up');
     }
   } catch (error) {
-    console.error('[NotificationService] Cleanup error:', error);
+    logger.error('[NotificationService] Cleanup error:', error);
   }
 }
 
@@ -302,12 +303,12 @@ function setupNotificationListeners(): void {
   Notifications.addNotificationReceivedListener((notification) => {
     const data = notification.request.content.data;
     if (__DEV__) {
-      console.log('[NotificationService] === Notification Received ===');
-      console.log(`  Title: ${notification.request.content.title}`);
-      console.log(`  Medication: ${data?.medicationName}`);
-      console.log(`  Type: ${data?.notificationType}`);
-      console.log(`  Offset: ${data?.offsetMinutes}min`);
-      console.log(`  Dose Time: ${data?.doseTime}`);
+      logger.debug('[NotificationService] === Notification Received ===');
+      logger.debug(`  Title: ${notification.request.content.title}`);
+      logger.debug(`  Medication: ${data?.medicationName}`);
+      logger.debug(`  Type: ${data?.notificationType}`);
+      logger.debug(`  Offset: ${data?.offsetMinutes}min`);
+      logger.debug(`  Dose Time: ${data?.doseTime}`);
     }
   });
   
@@ -315,22 +316,22 @@ function setupNotificationListeners(): void {
   Notifications.addNotificationResponseReceivedListener((response) => {
     const data = response.notification.request.content.data;
     if (__DEV__) {
-      console.log('[NotificationService] === Notification Tapped ===');
-      console.log('  Data:', JSON.stringify(data, null, 2));
+      logger.debug('[NotificationService] === Notification Tapped ===');
+      logger.debug('  Data:', JSON.stringify(data, null, 2));
     }
-    
+
     // Navigate to medication confirmation screen if data is present
     if (data?.medicationId && data?.doseTime) {
       const medicationId = String(data.medicationId);
       const scheduledTime = new Date(data.doseTime as string);
-      
+
       if (isNavigationReady()) {
         // App is in foreground/background, navigate immediately
         navigateToMedicationConfirmation(medicationId, scheduledTime);
       } else {
         // Navigation not ready - App.tsx handles cold start via getLastNotificationResponseAsync
         if (__DEV__) {
-          console.log('[NotificationService] Navigation not ready, will be handled on ready');
+          logger.debug('[NotificationService] Navigation not ready, will be handled on ready');
         }
       }
     }
@@ -355,24 +356,24 @@ async function refreshScheduleIfNeeded(): Promise<void> {
     const tzChanged = await hasTimezoneChanged();
     if (tzChanged) {
       if (__DEV__) {
-        console.log('[NotificationService] Timezone changed, full reschedule');
+        logger.info('[NotificationService] Timezone changed, full reschedule');
       }
       await saveCurrentTimezone();
       await forceReschedule();
       return;
     }
-    
+
     // Check if daily refresh needed
     const refreshNeeded = await needsRefresh();
     if (refreshNeeded) {
       if (__DEV__) {
-        console.log('[NotificationService] Daily refresh needed');
+        logger.info('[NotificationService] Daily refresh needed');
       }
       // Idempotent - only schedules what's missing
       await scheduleAllNotifications();
     }
   } catch (error) {
-    console.error('[NotificationService] Refresh error:', error);
+    logger.error('[NotificationService] Refresh error:', error);
   }
 }
 
@@ -610,11 +611,11 @@ export async function listPendingNotifications(): Promise<void> {
     const notifications = await Notifications.getAllScheduledNotificationsAsync();
     
     if (notifications.length === 0) {
-      console.log('[NotificationService] No notifications currently scheduled');
+      logger.debug('[NotificationService] No notifications currently scheduled');
       return;
     }
-    
-    console.log(`[NotificationService] === ${notifications.length} Pending Notifications ===`);
+
+    logger.debug(`[NotificationService] === ${notifications.length} Pending Notifications ===`);
     
     // Sort by trigger time
     const sorted = notifications.sort((a, b) => {
@@ -633,15 +634,15 @@ export async function listPendingNotifications(): Promise<void> {
         : 'unknown';
       const offsetMinutes = data?.offsetMinutes ?? 'n/a';
       const notifType = data?.notificationType ?? 'unknown';
-      
-      console.log(`  ${index + 1}. ${notif.content.title}`);
-      console.log(`     Time: ${triggerTime} | Offset: ${offsetMinutes}min | Type: ${notifType}`);
-      console.log(`     Medication: ${data?.medicationName || 'unknown'}`);
+
+      logger.debug(`  ${index + 1}. ${notif.content.title}`);
+      logger.debug(`     Time: ${triggerTime} | Offset: ${offsetMinutes}min | Type: ${notifType}`);
+      logger.debug(`     Medication: ${data?.medicationName || 'unknown'}`);
     });
-    
-    console.log('[NotificationService] === End of pending notifications ===');
+
+    logger.debug('[NotificationService] === End of pending notifications ===');
   } catch (error) {
-    console.error('[NotificationService] Error listing notifications:', error);
+    logger.error('[NotificationService] Error listing notifications:', error);
   }
 }
 

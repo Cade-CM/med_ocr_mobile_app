@@ -59,6 +59,7 @@ import { supabase } from '@config/supabase';
 import { Session, User, AuthChangeEvent } from '@supabase/supabase-js';
 import { unsubscribeAll } from './RealtimeService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { logger } from '@utils/logger';
 
 // Type for auth state change callbacks
 type AuthStateCallback = (event: AuthChangeEvent, session: Session | null) => void;
@@ -78,15 +79,15 @@ let authListenerInitialized = false;
 export async function getCurrentUserKey(): Promise<string | null> {
   try {
     const { data: { session }, error } = await supabase.auth.getSession();
-    
+
     if (error) {
-      console.error('❌ Error getting session:', error.message);
+      logger.error('Error getting session', { error: error.message });
       return null;
     }
-    
+
     return session?.user?.id ?? null;
   } catch (error) {
-    console.error('❌ Exception getting session:', error);
+    logger.error('Exception getting session', { error });
     return null;
   }
 }
@@ -152,13 +153,13 @@ export class AuthRequiredError extends Error {
  */
 export function initializeAuthListener(): () => void {
   if (authListenerInitialized) {
-    console.warn('⚠️ Auth listener already initialized');
+    logger.warn('Auth listener already initialized');
     return () => {};
   }
 
   const { data: { subscription } } = supabase.auth.onAuthStateChange(
     async (event, session) => {
-      console.log('🔐 Auth state changed:', event, session?.user?.id ?? 'no user');
+      logger.info('Auth state changed', { event, userId: session?.user?.id ?? 'no user' });
 
       switch (event) {
         case 'SIGNED_OUT':
@@ -184,7 +185,7 @@ export function initializeAuthListener(): () => void {
         try {
           callback(event, session);
         } catch (error) {
-          console.error('Error in auth state callback:', error);
+          logger.error('Error in auth state callback', { error });
         }
       });
     }
@@ -212,12 +213,12 @@ export function onAuthStateChange(callback: AuthStateCallback): () => void {
  * Handle sign out - clear all cached data and subscriptions
  */
 async function handleSignOut(): Promise<void> {
-  console.log('🧹 Cleaning up after sign out...');
+  logger.info('Cleaning up after sign out...');
 
   try {
     // 1. Unsubscribe from all Realtime channels
     await unsubscribeAll();
-    console.log('✅ Unsubscribed from Realtime channels');
+    logger.info('Unsubscribed from Realtime channels');
 
     // 2. Clear ALL user-scoped AsyncStorage data
     // This includes auth state, profile data, cached medications, etc.
@@ -254,15 +255,15 @@ async function handleSignOut(): Promise<void> {
       '@localUserProfile',
       '@events',
     ];
-    
+
     await AsyncStorage.multiRemove(keysToRemove);
-    console.log('✅ Cleared AsyncStorage user data');
+    logger.info('Cleared AsyncStorage user data');
 
     // Note: SecureStore tokens are managed by Supabase Auth adapter
     // They will be cleared automatically on sign out
 
   } catch (error) {
-    console.error('❌ Error during sign out cleanup:', error);
+    logger.error('Error during sign out cleanup', { error });
   }
 }
 

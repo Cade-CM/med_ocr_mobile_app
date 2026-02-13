@@ -24,6 +24,7 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getCurrentUserKey } from '@services/AuthService';
+import { logger } from '@utils/logger';
 
 // ============================================================================
 // Constants
@@ -175,7 +176,7 @@ export function clearIndexCache(): void {
     isDirty: false,
   };
   if (__DEV__) {
-    console.log('[NotificationIndex] Cache cleared');
+    logger.debug('[NotificationIndex] Cache cleared');
   }
 }
 
@@ -218,15 +219,15 @@ export async function loadNotificationIndex(): Promise<NotificationIndex> {
     const data = await AsyncStorage.getItem(key);
     cache.notificationIndex = data ? JSON.parse(data) : {};
     cache.isDirty = false;
-    
+
     if (__DEV__) {
       const count = Object.keys(cache.notificationIndex!).length;
-      console.log(`[NotificationIndex] Loaded ${count} entries`);
+      logger.debug(`[NotificationIndex] Loaded ${count} entries`);
     }
-    
+
     return cache.notificationIndex!;
   } catch (error) {
-    console.error('[NotificationIndex] Error loading index:', error);
+    logger.error('[NotificationIndex] Error loading index:', error);
     cache.notificationIndex = {};
     return {};
   }
@@ -247,10 +248,10 @@ export async function loadDoseIndex(): Promise<DoseIndex> {
     const data = await AsyncStorage.getItem(key);
     cache.doseIndex = data ? JSON.parse(data) : {};
     cache.isDirty = false;
-    
+
     return cache.doseIndex!;
   } catch (error) {
-    console.error('[NotificationIndex] Error loading dose index:', error);
+    logger.error('[NotificationIndex] Error loading dose index:', error);
     cache.doseIndex = {};
     return {};
   }
@@ -274,12 +275,12 @@ export async function saveIndexes(): Promise<void> {
     ]);
     
     cache.isDirty = false;
-    
+
     if (__DEV__) {
-      console.log('[NotificationIndex] Saved indexes');
+      logger.debug('[NotificationIndex] Saved indexes');
     }
   } catch (error) {
-    console.error('[NotificationIndex] Error saving indexes:', error);
+    logger.error('[NotificationIndex] Error saving indexes:', error);
   }
 }
 
@@ -590,12 +591,12 @@ export async function pruneExpiredNotifications(): Promise<number> {
     cache.doseIndex = doseIndex;
     cache.isDirty = true;
     await saveIndexes();
-    
+
     if (__DEV__) {
-      console.log(`[NotificationIndex] Pruned ${removedCount} expired entries`);
+      logger.debug(`[NotificationIndex] Pruned ${removedCount} expired entries`);
     }
   }
-  
+
   return removedCount;
 }
 
@@ -611,7 +612,7 @@ export async function getLastTimezone(): Promise<string | null> {
     const key = await getUserKey(STORAGE_KEYS.LAST_TIMEZONE);
     return await AsyncStorage.getItem(key);
   } catch (error) {
-    console.error('[NotificationIndex] Error getting timezone:', error);
+    logger.error('[NotificationIndex] Error getting timezone:', error);
     return null;
   }
 }
@@ -625,7 +626,7 @@ export async function saveCurrentTimezone(): Promise<void> {
     const key = await getUserKey(STORAGE_KEYS.LAST_TIMEZONE);
     await AsyncStorage.setItem(key, timezone);
   } catch (error) {
-    console.error('[NotificationIndex] Error saving timezone:', error);
+    logger.error('[NotificationIndex] Error saving timezone:', error);
   }
 }
 
@@ -666,7 +667,7 @@ export async function saveLastRefresh(): Promise<void> {
     const key = await getUserKey(STORAGE_KEYS.LAST_REFRESH);
     await AsyncStorage.setItem(key, new Date().toISOString());
   } catch (error) {
-    console.error('[NotificationIndex] Error saving refresh time:', error);
+    logger.error('[NotificationIndex] Error saving refresh time:', error);
   }
 }
 
@@ -738,7 +739,7 @@ export async function saveScheduleHash(hash: string): Promise<void> {
     const key = await getUserKey(STORAGE_KEYS.SCHEDULE_HASH);
     await AsyncStorage.setItem(key, hash);
   } catch (error) {
-    console.error('[NotificationIndex] Error saving schedule hash:', error);
+    logger.error('[NotificationIndex] Error saving schedule hash:', error);
   }
 }
 

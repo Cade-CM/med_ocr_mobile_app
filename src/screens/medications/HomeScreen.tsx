@@ -27,6 +27,12 @@ const SCREEN_WIDTH = Dimensions.get('window').width;
 const GRID_PADDING = 16;
 const GRID_GAP = 12;
 
+// Item heights for getItemLayout optimization
+const LIST_ITEM_HEIGHT = 88; // listCard height: 44 icon + 28 padding + 16 text ≈ 88
+const LIST_ITEM_MARGIN = 10;
+const GRID1_ITEM_HEIGHT = 140; // Large grid
+const GRID2_ITEM_HEIGHT = 130; // Small grid
+
 // Helper to normalize medication fields once (avoid repeated computation in render)
 const normalizeMedication = (item: any) => {
   const raw = item;
@@ -265,6 +271,35 @@ const HomeScreen: React.FC = () => {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
         }
+        // Performance optimizations
+        getItemLayout={(data, index) => {
+          if (viewMode === 'list') {
+            return {
+              length: LIST_ITEM_HEIGHT + LIST_ITEM_MARGIN,
+              offset: (LIST_ITEM_HEIGHT + LIST_ITEM_MARGIN) * index,
+              index,
+            };
+          } else if (viewMode === 'grid1') {
+            return {
+              length: GRID1_ITEM_HEIGHT + GRID_GAP,
+              offset: (GRID1_ITEM_HEIGHT + GRID_GAP) * index,
+              index,
+            };
+          } else {
+            // grid2 mode - 2 columns, so each row represents 2 items
+            const rowIndex = Math.floor(index / 2);
+            return {
+              length: GRID2_ITEM_HEIGHT,
+              offset: (GRID2_ITEM_HEIGHT + GRID_GAP) * rowIndex,
+              index,
+            };
+          }
+        }}
+        removeClippedSubviews={true}
+        maxToRenderPerBatch={viewMode === 'list' ? 10 : 8}
+        updateCellsBatchingPeriod={50}
+        windowSize={11}
+        initialNumToRender={viewMode === 'list' ? 15 : 12}
       />
 
       <TouchableOpacity style={[styles.fab, { backgroundColor: colors.primary }]} onPress={handleAddMedication}>

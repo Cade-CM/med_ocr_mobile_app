@@ -5,6 +5,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from './keys';
 import { getCurrentUserId } from './user';
+import { logger } from '@utils/logger';
 
 /**
  * Medication event interface
@@ -36,7 +37,7 @@ export async function saveEvent(event: MedicationEvent): Promise<void> {
     const key = await getUserKey(STORAGE_KEYS.EVENTS);
     await AsyncStorage.setItem(key, JSON.stringify(events));
   } catch (error) {
-    console.error('Error saving event:', error);
+    logger.error('Error saving event:', error);
     throw error;
   }
 }
@@ -56,7 +57,7 @@ export async function getEvents(): Promise<MedicationEvent[]> {
       timestamp: new Date(evt.timestamp),
     }));
   } catch (error) {
-    console.error('Error getting events:', error);
+    logger.error('Error getting events:', error);
     return [];
   }
 }
@@ -71,7 +72,7 @@ export async function deleteEvent(eventId: string): Promise<void> {
     const key = await getUserKey(STORAGE_KEYS.EVENTS);
     await AsyncStorage.setItem(key, JSON.stringify(filtered));
   } catch (error) {
-    console.error('Error deleting event:', error);
+    logger.error('Error deleting event:', error);
     throw error;
   }
 }

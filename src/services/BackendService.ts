@@ -35,6 +35,7 @@ import { supabase } from '../config/supabase';
 import { getCurrentUserKey, requireUserKey, isPermissionError, isAuthError } from './AuthService';
 import * as FileSystem from 'expo-file-system/legacy';
 import { decode } from 'base64-arraybuffer';
+import { logger } from '@utils/logger';
 
 // ============================================================================
 // TYPES
@@ -170,7 +171,7 @@ export async function getSession() {
 // ============================================================================
 
 export async function signupUser(request: SignupRequest): Promise<UserResponse> {
-  console.log('🔐 Supabase Auth signupUser:', { email: request.email });
+  logger.debug('🔐 Supabase Auth signupUser:', { email: request.email });
 
   if (!request.email || !request.password) {
     throw new Error('Email and password are required');
@@ -190,7 +191,7 @@ export async function signupUser(request: SignupRequest): Promise<UserResponse> 
   });
 
   if (authError) {
-    console.error('❌ Supabase Auth signup error:', authError);
+    logger.error('❌ Supabase Auth signup error:', authError);
     throw new Error(authError.message || 'Signup failed');
   }
 
@@ -201,7 +202,7 @@ export async function signupUser(request: SignupRequest): Promise<UserResponse> 
   // Check if email confirmation is required
   // If session is null but user exists, email confirmation is needed
   if (!authData.session) {
-    console.log('⚠️ Email confirmation may be required - no session returned');
+    logger.warn('⚠️ Email confirmation may be required - no session returned');
     // Return basic user info - they'll need to confirm email then login
     return {
       id: 0,
@@ -216,7 +217,7 @@ export async function signupUser(request: SignupRequest): Promise<UserResponse> 
 
   // Use Auth user ID as user_key for consistency
   const userKey = authData.user.id;
-  console.log('✅ Session active, user_key:', userKey);
+  logger.info('✅ Session active, user_key:', userKey);
 
   // Create corresponding record in our users table
   const { data, error } = await supabase
@@ -232,12 +233,12 @@ export async function signupUser(request: SignupRequest): Promise<UserResponse> 
     .single();
 
   if (error) {
-    console.error('❌ Create user record error:', error);
+    logger.error('❌ Create user record error:', error);
     // User was created in Auth, so we should still return success
     // The user record will be created on next login if needed
   }
 
-  console.log('✅ User signed up:', userKey);
+  logger.info('✅ User signed up:', userKey);
   
   return {
     id: data?.id || 0,
@@ -251,7 +252,7 @@ export async function signupUser(request: SignupRequest): Promise<UserResponse> 
 }
 
 export async function loginUser(email: string, password: string): Promise<UserResponse> {
-  console.log('🔐 Supabase Auth loginUser:', email);
+  logger.debug('🔐 Supabase Auth loginUser:', email);
 
   // Sign in with Supabase Auth
   const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
@@ -260,7 +261,7 @@ export async function loginUser(email: string, password: string): Promise<UserRe
   });
 
   if (authError) {
-    console.error('❌ Supabase Auth login error:', authError);
+    logger.error('❌ Supabase Auth login error:', authError);
     throw new Error(authError.message || 'Invalid email or password');
   }
 
@@ -296,7 +297,7 @@ export async function loginUser(email: string, password: string): Promise<UserRe
     }
   }
 
-  console.log('✅ Login successful:', userKey);
+  logger.info('✅ Login successful:', userKey);
   
   return {
     id: userData?.id || 0,
@@ -316,13 +317,13 @@ export async function loginUser(email: string, password: string): Promise<UserRe
  * Realtime subscriptions, in-memory state, and cached data via auth state listeners.
  */
 export async function signOutUser(): Promise<void> {
-  console.log('🔐 Supabase Auth signOut');
+  logger.debug('🔐 Supabase Auth signOut');
   const { error } = await supabase.auth.signOut();
   if (error) {
-    console.error('❌ Sign out error:', error);
+    logger.error('❌ Sign out error:', error);
     throw new Error(error.message);
   }
-  console.log('✅ Signed out');
+  logger.info('✅ Signed out');
 }
 
 /**
@@ -333,7 +334,7 @@ export async function signOutUser(): Promise<void> {
 export async function updateUserProfile(payload: Partial<UserProfile>): Promise<UserProfile> {
   // ALWAYS get user_key from session
   const userKey = await requireUserKey();
-  console.log('📝 Supabase updateUserProfile');
+  logger.debug('📝 Supabase updateUserProfile');
 
   // First, check if user row exists (OAuth users may not have one yet)
   const { data: existingUser } = await supabase
@@ -344,7 +345,7 @@ export async function updateUserProfile(payload: Partial<UserProfile>): Promise<
 
   if (!existingUser) {
     // User doesn't exist - create the row first (for OAuth users)
-    console.log('📝 Creating users row for OAuth user');
+    logger.debug('📝 Creating users row for OAuth user');
     const { error: insertError } = await supabase
       .from('users')
       .insert({
@@ -358,7 +359,7 @@ export async function updateUserProfile(payload: Partial<UserProfile>): Promise<
       });
 
     if (insertError) {
-      console.error('❌ Insert user error:', insertError);
+      logger.error('❌ Insert user error:', insertError);
       if (isPermissionError(insertError)) {
         throw new Error('Permission denied. Please sign in again.');
       }
@@ -378,7 +379,7 @@ export async function updateUserProfile(payload: Partial<UserProfile>): Promise<
       .eq('user_key', userKey);
 
     if (userError) {
-      console.error('❌ Update user error:', userError);
+      logger.error('❌ Update user error:', userError);
       if (isPermissionError(userError)) {
         throw new Error('Permission denied. Please sign in again.');
       }
@@ -401,11 +402,11 @@ export async function updateUserProfile(payload: Partial<UserProfile>): Promise<
     .single();
 
   if (error) {
-    console.error('❌ Update profile error:', error);
+    logger.error('❌ Update profile error:', error);
     throw new Error(error.message);
   }
 
-  console.log('✅ Profile updated');
+  logger.info('✅ Profile updated');
   return data as UserProfile;
 }
 
@@ -417,7 +418,7 @@ export async function updateUserProfile(payload: Partial<UserProfile>): Promise<
 export async function fetchUserProfile(): Promise<UserProfile> {
   // Always derive from session
   await requireUserKey(); // Ensure authenticated
-  console.log('📖 Supabase fetchUserProfile');
+  logger.debug('📖 Supabase fetchUserProfile');
 
   // Fetch user data (RLS filters automatically)
   const { data: userData, error: userError } = await supabase
@@ -426,7 +427,7 @@ export async function fetchUserProfile(): Promise<UserProfile> {
     .single();
 
   if (userError) {
-    console.error('❌ Fetch user error:', userError);
+    logger.error('❌ Fetch user error:', userError);
     if (isPermissionError(userError)) {
       throw new Error('Permission denied. Please sign in again.');
     }
@@ -456,7 +457,7 @@ export async function fetchUserProfile(): Promise<UserProfile> {
     updated_at: userData.updated_at ?? undefined,
   };
 
-  console.log('✅ Profile fetched');
+  logger.info('✅ Profile fetched');
   return result;
 }
 
@@ -467,7 +468,7 @@ export async function fetchUserProfile(): Promise<UserProfile> {
  */
 export async function uploadAvatar(imageUri: string): Promise<string> {
   const userKey = await requireUserKey();
-  console.log('📤 Uploading avatar');
+  logger.debug('📤 Uploading avatar');
 
   try {
     // Read the file as base64 (React Native compatible)
@@ -493,7 +494,7 @@ export async function uploadAvatar(imageUri: string): Promise<string> {
       });
 
     if (uploadError) {
-      console.error('❌ Avatar upload error:', uploadError);
+      logger.error('❌ Avatar upload error:', uploadError);
       throw new Error(uploadError.message);
     }
 
@@ -515,14 +516,14 @@ export async function uploadAvatar(imageUri: string): Promise<string> {
       }, { onConflict: 'user_key' });
 
     if (updateError) {
-      console.error('❌ Avatar URL update error:', updateError);
+      logger.error('❌ Avatar URL update error:', updateError);
       throw new Error(updateError.message);
     }
 
-    console.log('✅ Avatar uploaded:', avatarUrl);
+    logger.info('✅ Avatar uploaded:', avatarUrl);
     return avatarUrl;
   } catch (error) {
-    console.error('❌ Avatar upload failed:', error);
+    logger.error('❌ Avatar upload failed:', error);
     throw error;
   }
 }
@@ -532,7 +533,7 @@ export async function uploadAvatar(imageUri: string): Promise<string> {
  */
 export async function deleteAvatar(): Promise<void> {
   const userKey = await requireUserKey();
-  console.log('🗑️ Deleting avatar');
+  logger.debug('🗑️ Deleting avatar');
 
   try {
     // List files in user's avatar folder
@@ -557,9 +558,9 @@ export async function deleteAvatar(): Promise<void> {
       })
       .eq('user_key', userKey);
 
-    console.log('✅ Avatar deleted');
+    logger.info('✅ Avatar deleted');
   } catch (error) {
-    console.error('❌ Avatar delete failed:', error);
+    logger.error('❌ Avatar delete failed:', error);
     throw error;
   }
 }
@@ -569,23 +570,35 @@ export async function deleteAvatar(): Promise<void> {
 // ============================================================================
 
 /**
- * Fetch medications for the current user.
+ * Fetch medications for the current user with optional pagination.
  * With RLS enabled, the database will filter by auth.uid() automatically.
  * No user_key parameter needed - RLS handles filtering.
+ *
+ * @param page - Zero-indexed page number (default: 0)
+ * @param limit - Number of records per page (default: 100, max recommended: 500)
+ * @returns Array of medications for the requested page
  */
-export async function fetchMedications(): Promise<BackendMedication[]> {
+export async function fetchMedications(
+  page: number = 0,
+  limit: number = 100
+): Promise<BackendMedication[]> {
   // Ensure authenticated - RLS will filter by auth.uid()
   await requireUserKey();
-  console.log('💊 Supabase fetchMedications');
+  logger.info(`💊 Supabase fetchMedications (page: ${page}, limit: ${limit})`);
+
+  // Calculate range for pagination
+  const startIndex = page * limit;
+  const endIndex = startIndex + limit - 1;
 
   const { data, error } = await supabase
     .from('medications')
     .select('*')
     .eq('is_active', true)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .range(startIndex, endIndex);  // Add pagination
 
   if (error) {
-    console.error('❌ Fetch medications error:', error);
+    logger.error('❌ Fetch medications error:', error);
     if (isPermissionError(error)) {
       throw new Error('Permission denied. Please sign in again.');
     }
@@ -593,8 +606,30 @@ export async function fetchMedications(): Promise<BackendMedication[]> {
   }
 
   // RLS already filters by user - empty results are valid
-  console.log(`✅ Fetched ${data?.length || 0} medications`);
+  logger.info(`✅ Fetched ${data?.length || 0} medications`);
   return (data || []) as BackendMedication[];
+}
+
+/**
+ * Get total count of active medications for the current user.
+ * Useful for implementing pagination UI (e.g., "Page 1 of 5").
+ *
+ * @returns Total number of active medications
+ */
+export async function getMedicationCount(): Promise<number> {
+  await requireUserKey();
+
+  const { count, error } = await supabase
+    .from('medications')
+    .select('*', { count: 'exact', head: true })
+    .eq('is_active', true);
+
+  if (error) {
+    logger.error('❌ Get medication count error:', error);
+    return 0;
+  }
+
+  return count || 0;
 }
 
 /**
@@ -602,7 +637,7 @@ export async function fetchMedications(): Promise<BackendMedication[]> {
  * user_key is derived from the session - do not trust client-provided values.
  */
 export async function createMedication(payload: MedicationCreate): Promise<BackendMedication> {
-  console.log('💊 Supabase createMedication:', payload.drug_name);
+  logger.info('💊 Supabase createMedication:', payload.drug_name);
 
   // ALWAYS get user_key from session, never trust payload
   const userKey = await requireUserKey();
@@ -628,7 +663,7 @@ export async function createMedication(payload: MedicationCreate): Promise<Backe
     .single();
 
   if (error) {
-    console.error('❌ Create medication error:', error);
+    logger.error('❌ Create medication error:', error);
     if (isPermissionError(error)) {
       throw new Error('Permission denied. Please sign in again.');
     }
@@ -638,12 +673,12 @@ export async function createMedication(payload: MedicationCreate): Promise<Backe
     throw new Error(error.message);
   }
 
-  console.log('✅ Medication created:', data.id);
+  logger.info('✅ Medication created:', data.id);
   return data as BackendMedication;
 }
 
 export async function updateMedication(payload: MedicationCreate & { id?: number | string }): Promise<BackendMedication> {
-  console.log('💊 Supabase updateMedication:', payload.id || payload.medication_key);
+  logger.info('💊 Supabase updateMedication:', payload.id || payload.medication_key);
 
   // If no id, create new medication
   if (!payload.id && !payload.medication_key) {
@@ -677,22 +712,22 @@ export async function updateMedication(payload: MedicationCreate & { id?: number
   const { data, error } = await query.select().single();
 
   if (error) {
-    console.error('❌ Update medication error:', error);
+    logger.error('❌ Update medication error:', error);
     // Only fall back to create if the record was genuinely not found (PGRST116)
     // For any other error (network, permission, etc.) surface it to the caller
     if (error.code === 'PGRST116') {
-      console.warn('⚠️ Medication not found for update, creating new record');
+      logger.warn('⚠️ Medication not found for update, creating new record');
       return createMedication(payload);
     }
     throw new Error(error.message);
   }
 
-  console.log('✅ Medication updated:', data.id);
+  logger.info('✅ Medication updated:', data.id);
   return data as BackendMedication;
 }
 
 export async function deleteMedication(idOrKey: string | number): Promise<void> {
-  console.log('🗑️ Supabase deleteMedication:', idOrKey);
+  logger.debug('🗑️ Supabase deleteMedication:', idOrKey);
 
   // Soft delete by setting is_active = false
   let query = supabase
@@ -710,11 +745,11 @@ export async function deleteMedication(idOrKey: string | number): Promise<void> 
   const { error } = await query;
 
   if (error) {
-    console.error('❌ Delete medication error:', error);
+    logger.error('❌ Delete medication error:', error);
     throw new Error(error.message);
   }
 
-  console.log('✅ Medication deleted');
+  logger.info('✅ Medication deleted');
 }
 
 // ============================================================================
@@ -729,7 +764,7 @@ export async function deleteMedication(idOrKey: string | number): Promise<void> 
 export async function fetchMedEvents(): Promise<MedEvent[]> {
   // Ensure authenticated - RLS will filter by auth.uid()
   await requireUserKey();
-  console.log('📊 Supabase fetchMedEvents');
+  logger.debug('📊 Supabase fetchMedEvents');
 
   const { data, error } = await supabase
     .from('med_events')
@@ -737,14 +772,14 @@ export async function fetchMedEvents(): Promise<MedEvent[]> {
     .order('event_time', { ascending: false });
 
   if (error) {
-    console.error('❌ Fetch events error:', error);
+    logger.error('❌ Fetch events error:', error);
     if (isPermissionError(error)) {
       throw new Error('Permission denied. Please sign in again.');
     }
     throw new Error(error.message);
   }
 
-  console.log(`✅ Fetched ${data?.length || 0} events`);
+  logger.info(`✅ Fetched ${data?.length || 0} events`);
   return (data || []) as MedEvent[];
 }
 
@@ -753,7 +788,7 @@ export async function fetchMedEvents(): Promise<MedEvent[]> {
  * user_key is derived from the session - do not trust client-provided values.
  */
 export async function logMedEvent(payload: MedEventCreate): Promise<MedEvent> {
-  console.log('📊 Supabase logMedEvent:', payload.event_type);
+  logger.debug('📊 Supabase logMedEvent:', payload.event_type);
 
   // ALWAYS get user_key from session, never trust payload
   const userKey = await requireUserKey();
@@ -794,14 +829,14 @@ export async function logMedEvent(payload: MedEventCreate): Promise<MedEvent> {
     .single();
 
   if (error) {
-    console.error('❌ Log event error:', error);
+    logger.error('❌ Log event error:', error);
     if (isPermissionError(error)) {
       throw new Error('Permission denied. Please sign in again.');
     }
     throw new Error(error.message);
   }
 
-  console.log('✅ Event logged:', data.id);
+  logger.info('✅ Event logged:', data.id);
   return data as MedEvent;
 }
 
@@ -816,7 +851,7 @@ export function subscribeMedications(
   user_key: string,
   callback: (payload: any) => void
 ) {
-  console.log('🔔 Subscribing to medication changes:', user_key);
+  logger.debug('🔔 Subscribing to medication changes:', user_key);
   
   return supabase
     .channel(`medications:${user_key}`)
@@ -840,7 +875,7 @@ export function subscribeMedEvents(
   user_key: string,
   callback: (payload: any) => void
 ) {
-  console.log('🔔 Subscribing to event changes:', user_key);
+  logger.debug('🔔 Subscribing to event changes:', user_key);
   
   return supabase
     .channel(`med_events:${user_key}`)

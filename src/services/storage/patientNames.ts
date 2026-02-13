@@ -5,6 +5,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from './keys';
 import { getCurrentUserId } from './user';
+import { logger } from '@utils/logger';
 
 /**
  * Patient name entry
@@ -48,7 +49,7 @@ export async function savePatientName(name: string): Promise<void> {
     const key = await getUserKey(STORAGE_KEYS.PATIENT_NAMES);
     await AsyncStorage.setItem(key, JSON.stringify(names));
   } catch (error) {
-    console.error('Error saving patient name:', error);
+    logger.error('Error saving patient name:', error);
     throw error;
   }
 }
@@ -68,7 +69,7 @@ export async function getPatientNames(): Promise<PatientNameEntry[]> {
       addedAt: new Date(entry.addedAt),
     }));
   } catch (error) {
-    console.error('Error getting patient names:', error);
+    logger.error('Error getting patient names:', error);
     return [];
   }
 }
@@ -96,7 +97,7 @@ export async function removePatientName(name: string): Promise<void> {
     const key = await getUserKey(STORAGE_KEYS.PATIENT_NAMES);
     await AsyncStorage.setItem(key, JSON.stringify(filtered));
   } catch (error) {
-    console.error('Error removing patient name:', error);
+    logger.error('Error removing patient name:', error);
     throw error;
   }
 }

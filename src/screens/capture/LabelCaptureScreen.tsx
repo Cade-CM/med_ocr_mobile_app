@@ -17,6 +17,7 @@ import {getOCRConfig} from '@config/ocr';
 import {OCRService} from '@services/OCRService';
 import {MLKitOCRService} from '@services/MLKitOCRService';
 import {useTheme} from '../../context/ThemeContext';
+import { logger } from '@utils/logger';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LabelCapture'>;
 
@@ -100,7 +101,7 @@ const LabelCaptureScreen: React.FC<Props> = ({navigation}) => {
       // Perform OCR on the selected image
       await processImage(photo.uri);
     } catch (error: any) {
-      console.error('Error picking image:', error);
+      logger.error('Error picking image:', error);
       Alert.alert('Error', 'Failed to load image. Please try again.');
       setIsProcessing(false);
     }
@@ -118,12 +119,12 @@ const LabelCaptureScreen: React.FC<Props> = ({navigation}) => {
       // ON-DEVICE OCR (ML Kit) - Privacy-first processing
       // ========================================================================
       setProcessingStatus('Scanning label...');
-      console.log('=== ON-DEVICE OCR (ML Kit) ===');
-      
+      logger.info('=== ON-DEVICE OCR (ML Kit) ===');
+
       const { text: ocrText, quality } = await MLKitOCRService.recognizeAndAssess(imageUri);
-      
-      console.log('OCR Text Length:', ocrText.length, 'characters');
-      console.log('Quality:', {
+
+      logger.info('OCR Text Length:', ocrText.length, 'characters');
+      logger.info('Quality:', {
         confidence: Math.round(quality.confidence * 100) + '%',
         isAcceptable: quality.isAcceptable,
         detectedFields: quality.detectedFields,
@@ -132,27 +133,27 @@ const LabelCaptureScreen: React.FC<Props> = ({navigation}) => {
       // Log line-by-line for debugging
       if (config.enableDebugLogging) {
         const lines = ocrText.split('\n').map(line => line.trim()).filter(line => line.length > 0);
-        console.log('\n=== OCR TEXT LINES ===');
-        lines.forEach((line, i) => console.log(`Line ${i}: "${line}"`));
-        console.log('======================\n');
+        logger.debug('\n=== OCR TEXT LINES ===');
+        lines.forEach((line, i) => logger.debug(`Line ${i}: "${line}"`));
+        logger.debug('======================\n');
       }
       
       // ========================================================================
       // LOCAL PARSING (regex, heuristics, dictionaries)
       // ========================================================================
       setProcessingStatus('Parsing medication data...');
-      console.log('📱 Parsing on-device...');
-      
+      logger.info('Parsing on-device...');
+
       const parsedData = await OCRService.parseMedicationLabel(ocrText);
-      
-      console.log('=== PARSED MEDICATION DATA ===');
-      console.log('Patient Name:', parsedData.patientName || '(not found)');
-      console.log('Drug Name:', parsedData.drugName || '(not found)');
-      console.log('Strength:', parsedData.strength || '(not found)');
-      console.log('Dosage:', parsedData.dosage || '(not found)');
-      console.log('Frequency:', parsedData.frequency || '(not found)');
-      console.log('Confidence:', parsedData.confidence.toFixed(1) + '%');
-      console.log('==============================\n');
+
+      logger.info('=== PARSED MEDICATION DATA ===');
+      logger.info('Patient Name:', parsedData.patientName || '(not found)');
+      logger.info('Drug Name:', parsedData.drugName || '(not found)');
+      logger.info('Strength:', parsedData.strength || '(not found)');
+      logger.info('Dosage:', parsedData.dosage || '(not found)');
+      logger.info('Frequency:', parsedData.frequency || '(not found)');
+      logger.info('Confidence:', parsedData.confidence.toFixed(1) + '%');
+      logger.info('==============================\n');
 
       // ========================================================================
       // HANDLE LOW CONFIDENCE - Prompt user to rescan or enter manually
@@ -191,7 +192,7 @@ const LabelCaptureScreen: React.FC<Props> = ({navigation}) => {
         parsedData: parsedData,
       });
     } catch (error: any) {
-      console.error('OCR Error:', error);
+      logger.error('OCR Error:', error);
       setProcessingStatus('');
       setIsProcessing(false);
       
@@ -238,7 +239,7 @@ const LabelCaptureScreen: React.FC<Props> = ({navigation}) => {
       await processImage(photo.uri);
     } catch (error: any) {
       setIsProcessing(false);
-      console.error('Error capturing photo:', error);
+      logger.error('Error capturing photo:', error);
       
       if (error.name === 'AbortError') {
         Alert.alert(

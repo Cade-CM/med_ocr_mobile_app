@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { logger } from '@utils/logger';
 
 // Available accent colors
 export type AccentColor = 'blue' | 'purple' | 'teal' | 'green' | 'orange' | 'pink';
@@ -125,7 +126,7 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           setThemeModeState(savedMode);
         }
       } catch (error) {
-        console.error('Error loading theme preferences:', error);
+        logger.error('Error loading theme preferences:', error);
       }
     };
     loadPreferences();
@@ -136,7 +137,7 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       await AsyncStorage.setItem(THEME_STORAGE_KEY, color);
       setAccentColorState(color);
     } catch (error) {
-      console.error('Error saving accent color:', error);
+      logger.error('Error saving accent color:', error);
     }
   };
 
@@ -145,7 +146,7 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       await AsyncStorage.setItem(THEME_MODE_STORAGE_KEY, mode);
       setThemeModeState(mode);
     } catch (error) {
-      console.error('Error saving theme mode:', error);
+      logger.error('Error saving theme mode:', error);
     }
   };
 

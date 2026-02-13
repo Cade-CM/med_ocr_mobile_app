@@ -16,6 +16,7 @@ import {
   MedicationReminderConfig,
   DEFAULT_REMINDER_OFFSETS,
 } from './notificationTypes';
+import { logger } from '@utils/logger';
 
 // Storage keys
 const NOTIFICATION_IDS_KEY = '@notification_ids';
@@ -48,7 +49,7 @@ export async function getNotificationIdStore(): Promise<NotificationIdStore> {
     const data = await AsyncStorage.getItem(key);
     return data ? JSON.parse(data) : {};
   } catch (error) {
-    console.error('[NotificationStore] Error getting notification IDs:', error);
+    logger.error('[NotificationStore] Error getting notification IDs:', error);
     return {};
   }
 }
@@ -61,10 +62,10 @@ export async function saveNotificationIdStore(store: NotificationIdStore): Promi
     const key = await getUserKey(NOTIFICATION_IDS_KEY);
     await AsyncStorage.setItem(key, JSON.stringify(store));
     if (__DEV__) {
-      console.log('[NotificationStore] Saved notification IDs');
+      logger.debug('[NotificationStore] Saved notification IDs');
     }
   } catch (error) {
-    console.error('[NotificationStore] Error saving notification IDs:', error);
+    logger.error('[NotificationStore] Error saving notification IDs:', error);
   }
 }
 
@@ -185,10 +186,10 @@ export async function clearAllNotificationIds(): Promise<void> {
     const key = await getUserKey(NOTIFICATION_IDS_KEY);
     await AsyncStorage.removeItem(key);
     if (__DEV__) {
-      console.log('[NotificationStore] Cleared all notification IDs');
+      logger.debug('[NotificationStore] Cleared all notification IDs');
     }
   } catch (error) {
-    console.error('[NotificationStore] Error clearing notification IDs:', error);
+    logger.error('[NotificationStore] Error clearing notification IDs:', error);
   }
 }
 
@@ -220,10 +221,10 @@ export async function cleanupExpiredNotifications(): Promise<number> {
   if (cleanedCount > 0) {
     await saveNotificationIdStore(store);
     if (__DEV__) {
-      console.log(`[NotificationStore] Cleaned up ${cleanedCount} expired notification entries`);
+      logger.debug(`[NotificationStore] Cleaned up ${cleanedCount} expired notification entries`);
     }
   }
-  
+
   return cleanedCount;
 }
 
@@ -241,11 +242,11 @@ export async function getMedicationReminderConfig(
     const key = await getUserKey(MEDICATION_REMINDER_CONFIGS_KEY);
     const data = await AsyncStorage.getItem(key);
     if (!data) return null;
-    
+
     const configs: Record<string, MedicationReminderConfig> = JSON.parse(data);
     return configs[medicationId] || null;
   } catch (error) {
-    console.error('[NotificationStore] Error getting reminder config:', error);
+    logger.error('[NotificationStore] Error getting reminder config:', error);
     return null;
   }
 }
@@ -261,15 +262,15 @@ export async function saveMedicationReminderConfig(
     const key = await getUserKey(MEDICATION_REMINDER_CONFIGS_KEY);
     const data = await AsyncStorage.getItem(key);
     const configs: Record<string, MedicationReminderConfig> = data ? JSON.parse(data) : {};
-    
+
     configs[medicationId] = config;
-    
+
     await AsyncStorage.setItem(key, JSON.stringify(configs));
     if (__DEV__) {
-      console.log(`[NotificationStore] Saved reminder config for ${medicationId}`);
+      logger.debug(`[NotificationStore] Saved reminder config for ${medicationId}`);
     }
   } catch (error) {
-    console.error('[NotificationStore] Error saving reminder config:', error);
+    logger.error('[NotificationStore] Error saving reminder config:', error);
   }
 }
 
@@ -282,7 +283,7 @@ export async function getAllMedicationReminderConfigs(): Promise<Record<string, 
     const data = await AsyncStorage.getItem(key);
     return data ? JSON.parse(data) : {};
   } catch (error) {
-    console.error('[NotificationStore] Error getting all reminder configs:', error);
+    logger.error('[NotificationStore] Error getting all reminder configs:', error);
     return {};
   }
 }
@@ -295,13 +296,13 @@ export async function removeMedicationReminderConfig(medicationId: string): Prom
     const key = await getUserKey(MEDICATION_REMINDER_CONFIGS_KEY);
     const data = await AsyncStorage.getItem(key);
     if (!data) return;
-    
+
     const configs: Record<string, MedicationReminderConfig> = JSON.parse(data);
     delete configs[medicationId];
-    
+
     await AsyncStorage.setItem(key, JSON.stringify(configs));
   } catch (error) {
-    console.error('[NotificationStore] Error removing reminder config:', error);
+    logger.error('[NotificationStore] Error removing reminder config:', error);
   }
 }
 
@@ -317,7 +318,7 @@ export async function getLastTimezone(): Promise<string | null> {
     const key = await getUserKey(LAST_TIMEZONE_KEY);
     return await AsyncStorage.getItem(key);
   } catch (error) {
-    console.error('[NotificationStore] Error getting last timezone:', error);
+    logger.error('[NotificationStore] Error getting last timezone:', error);
     return null;
   }
 }
@@ -330,7 +331,7 @@ export async function saveLastTimezone(timezone: string): Promise<void> {
     const key = await getUserKey(LAST_TIMEZONE_KEY);
     await AsyncStorage.setItem(key, timezone);
   } catch (error) {
-    console.error('[NotificationStore] Error saving last timezone:', error);
+    logger.error('[NotificationStore] Error saving last timezone:', error);
   }
 }
 
@@ -359,7 +360,7 @@ export async function getLastScheduleRefresh(): Promise<Date | null> {
     const data = await AsyncStorage.getItem(key);
     return data ? new Date(data) : null;
   } catch (error) {
-    console.error('[NotificationStore] Error getting last refresh:', error);
+    logger.error('[NotificationStore] Error getting last refresh:', error);
     return null;
   }
 }
@@ -372,7 +373,7 @@ export async function saveLastScheduleRefresh(): Promise<void> {
     const key = await getUserKey(LAST_SCHEDULE_REFRESH_KEY);
     await AsyncStorage.setItem(key, new Date().toISOString());
   } catch (error) {
-    console.error('[NotificationStore] Error saving last refresh:', error);
+    logger.error('[NotificationStore] Error saving last refresh:', error);
   }
 }
 

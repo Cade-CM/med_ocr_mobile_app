@@ -1,5 +1,6 @@
 import {ParsedMedicationData} from '@types';
 import {MedicationDatabase} from './MedicationDatabase';
+import {logger} from '@utils/logger';
 
 /**
  * OCR Service - Parses prescription label text and extracts medication information
@@ -15,28 +16,28 @@ export class OCRService {
     const patientLineIndex = await this.findPatientNameLine(lines);
     
     if (patientLineIndex === -1) {
-      console.error('❌ CRITICAL: No patient name found in label. Please rescan with patient name visible.');
+      logger.error('❌ CRITICAL: No patient name found in label. Please rescan with patient name visible.');
       throw new Error('Patient name not found - please ensure the top of the prescription label is captured');
     }
-    
+
     if (patientLineIndex === null) {
-      console.error('❌ CRITICAL: Drug name found before patient name. Please rescan with patient name at top.');
+      logger.error('❌ CRITICAL: Drug name found before patient name. Please rescan with patient name at top.');
       throw new Error('Drug name detected before patient name - please rescan with complete label');
     }
     
     // Remove all lines before patient name and reindex
     if (patientLineIndex > 0) {
-      console.log(`📋 Removing ${patientLineIndex} garbage line(s) before patient name`);
+      logger.debug(`📋 Removing ${patientLineIndex} garbage line(s) before patient name`);
       lines = lines.slice(patientLineIndex);
-      console.log('📋 Restructured lines:', lines.slice(0, 5));
+      logger.debug('📋 Restructured lines:', lines.slice(0, 5));
     }
-    
+
     const cleanLines = lines;
-    console.log('📋 Clean lines starting with patient name on Line 0');
+    logger.debug('📋 Clean lines starting with patient name on Line 0');
     
     // Warn if OCR text looks incomplete
     if (cleanLines.length > 0 && /^[|_&>-]|take|mouth|day/i.test(cleanLines[0])) {
-      console.warn('⚠️ OCR may have missed top of label - patient name and drug name likely not captured');
+      logger.warn('⚠️ OCR may have missed top of label - patient name and drug name likely not captured');
     }
     
     const result: ParsedMedicationData = {
@@ -75,7 +76,7 @@ export class OCRService {
       totalChecks++;
       if (result.patientName) confidenceScore++;
     } catch (error) {
-      console.error('❌ Error extracting patient name:', error);
+      logger.error('❌ Error extracting patient name:', error);
       totalChecks++;
     }
 
@@ -85,7 +86,7 @@ export class OCRService {
       totalChecks++;
       if (result.drugName) confidenceScore++;
     } catch (error) {
-      console.error('❌ Error extracting drug name:', error);
+      logger.error('❌ Error extracting drug name:', error);
       totalChecks++;
     }
     
@@ -160,15 +161,15 @@ export class OCRService {
    * - null if drug name found before patient name (needs rescan)
    */
   private static async findPatientNameLine(lines: string[]): Promise<number | null> {
-    console.log('🔍 Searching for patient name line...');
-    
+    logger.debug('🔍 Searching for patient name line...');
+
     for (let i = 0; i < Math.min(5, lines.length); i++) {
       const line = lines[i];
-      console.log(`🔍 Checking line ${i}: "${line}"`);
+      logger.debug(`🔍 Checking line ${i}: "${line}"`);
       
       // Skip pure garbage lines (only symbols/punctuation)
       if (/^[^A-Za-z0-9]*$|^[-—_=]{2,}$/.test(line)) {
-        console.log(`⚠️ Line ${i} is garbage (symbols only)`);
+        logger.debug(`⚠️ Line ${i} is garbage (symbols only)`);
         continue;
       }
       
@@ -182,14 +183,14 @@ export class OCRService {
         const firstName = nameMatch[1].trim().toUpperCase();
         const lastName = nameMatch[2].trim().toUpperCase();
         const fullName = firstName + ' ' + lastName;
-        
+
         if (fullName.length >= 5 && fullName.length <= 30) {
-          console.log(`🔍 Found potential name: "${fullName}"`);
+          logger.debug(`🔍 Found potential name: "${fullName}"`);
           
           // PRIORITY 1: Check if it's in local patient database (fastest, most reliable)
           const isKnownPatient = await MedicationDatabase.isKnownLocalPatient(firstName, lastName);
           if (isKnownPatient) {
-            console.log(`✅ Line ${i} confirmed as known patient (local DB): "${fullName}"`);
+            logger.debug(`✅ Line ${i} confirmed as known patient (local DB): "${fullName}"`);
             return i; // Skip medication check entirely
           }
           
@@ -197,9 +198,9 @@ export class OCRService {
           const fullNameIsMed = await MedicationDatabase.isMedicationStrict(fullName);
           const firstNameIsMed = await MedicationDatabase.isMedicationStrict(firstName);
           const lastNameIsMed = await MedicationDatabase.isMedicationStrict(lastName);
-          
+
           if (fullNameIsMed || firstNameIsMed || lastNameIsMed) {
-            console.log(`❌ Line ${i} contains medication name, not patient name`);
+            logger.debug(`❌ Line ${i} contains medication name, not patient name`);
             // Drug found before patient - need rescan
             return null;
           }
@@ -207,12 +208,12 @@ export class OCRService {
           // Check if it's a valid person name (local DB or online)
           const isValidName = await MedicationDatabase.isLikelyPersonName(firstName, lastName);
           if (isValidName) {
-            console.log(`✅ Line ${i} confirmed as patient name: "${fullName}"`);
+            logger.debug(`✅ Line ${i} confirmed as patient name: "${fullName}"`);
             return i;
           }
-          
+
           // Even if not in name database, accept if reasonable length and not a med
-          console.log(`✓ Line ${i} accepted as patient name (not in DB): "${fullName}"`);
+          logger.debug(`✓ Line ${i} accepted as patient name (not in DB): "${fullName}"`);
           return i;
         }
       }
@@ -223,13 +224,13 @@ export class OCRService {
         const possibleDrug = drugMatch[1].toUpperCase();
         const isDrug = await MedicationDatabase.isMedicationStrict(possibleDrug);
         if (isDrug) {
-          console.log(`❌ Line ${i} contains drug name "${possibleDrug}" - patient name not found before drug`);
+          logger.debug(`❌ Line ${i} contains drug name "${possibleDrug}" - patient name not found before drug`);
           return null; // Need rescan
         }
       }
     }
-    
-    console.log('❌ No patient name found in first 5 lines');
+
+    logger.debug('❌ No patient name found in first 5 lines');
     return -1; // No patient name found
   }
 
@@ -239,12 +240,12 @@ export class OCRService {
    */
   private static async extractPatientName(lines: string[]): Promise<string | undefined> {
     if (lines.length === 0) return undefined;
-    
-    console.log('🔍 Extracting patient name from line 0:', lines[0]);
-    
+
+    logger.debug('🔍 Extracting patient name from line 0:', lines[0]);
+
     // Clean the line - remove all symbols except hyphens, parentheses, letters, and spaces
     const firstLine = lines[0].replace(/[^A-Za-z\s\-()]/g, '').trim();
-    console.log('🔍 After cleaning:', firstLine);
+    logger.debug('🔍 After cleaning:', firstLine);
     
     // Parse patient name: FIRSTNAME LASTNAME (now handles trailing punctuation)
     const nameMatch = firstLine.match(/^([A-Z][A-Z]{2,})\s+([A-Z][A-Z]+)/i);
@@ -252,14 +253,14 @@ export class OCRService {
       let firstName = nameMatch[1].trim().toUpperCase();
       let lastName = nameMatch[2].trim().toUpperCase();
       let fullName = firstName + ' ' + lastName;
-      console.log(`🔍 Found name pattern: ${fullName}`);
+      logger.debug(`🔍 Found name pattern: ${fullName}`);
       
       if (fullName.length >= 5 && fullName.length <= 30) {
         // PRIORITY 1: Check local patient database and correct OCR errors with fuzzy matching
         const localPatients = await MedicationDatabase.getLocalPatients();
-        
+
         if (localPatients && localPatients.length > 0) {
-          console.log(`📦 Checking against ${localPatients.length} local patient(s)`);
+          logger.debug(`📦 Checking against ${localPatients.length} local patient(s)`);
           
           // Fuzzy match helper using Levenshtein distance
           const fuzzyMatch = (str1: string, str2: string): number => {
@@ -299,8 +300,8 @@ export class OCRService {
             const firstNameSimilarity = fuzzyMatch(firstName, patient.firstName.toUpperCase());
             const lastNameSimilarity = fuzzyMatch(lastName, patient.lastName.toUpperCase());
             const averageSimilarity = (firstNameSimilarity + lastNameSimilarity) / 2;
-            
-            console.log(`   Comparing "${firstName} ${lastName}" to "${patient.firstName} ${patient.lastName}": ${(averageSimilarity * 100).toFixed(1)}%`);
+
+            logger.debug(`   Comparing "${firstName} ${lastName}" to "${patient.firstName} ${patient.lastName}": ${(averageSimilarity * 100).toFixed(1)}%`);
             
             if (averageSimilarity >= 0.8 && (!bestMatch || averageSimilarity > bestMatch.similarity)) {
               bestMatch = {
@@ -312,20 +313,20 @@ export class OCRService {
           }
           
           if (bestMatch) {
-            console.log(`✓ Corrected OCR name: "${firstName} ${lastName}" → "${bestMatch.firstName} ${bestMatch.lastName}" (${(bestMatch.similarity * 100).toFixed(1)}% match)`);
+            logger.debug(`✓ Corrected OCR name: "${firstName} ${lastName}" → "${bestMatch.firstName} ${bestMatch.lastName}" (${(bestMatch.similarity * 100).toFixed(1)}% match)`);
             firstName = bestMatch.firstName;
             lastName = bestMatch.lastName;
             fullName = firstName + ' ' + lastName;
             return fullName;
           } else {
-            console.log(`⚠️ No match found in local database (< 80% similarity)`);
+            logger.debug(`⚠️ No match found in local database (< 80% similarity)`);
           }
         }
         
         // PRIORITY 2: Check if exact match in local database
         const isKnownPatient = await MedicationDatabase.isKnownLocalPatient(firstName, lastName);
         if (isKnownPatient) {
-          console.log(`✓ Extracted known patient name (exact local DB match): ${fullName}`);
+          logger.debug(`✓ Extracted known patient name (exact local DB match): ${fullName}`);
           return fullName;
         }
         
@@ -333,16 +334,16 @@ export class OCRService {
         try {
           const fullNameIsMed = await MedicationDatabase.isMedicationStrict(fullName);
           const firstNameIsMed = await MedicationDatabase.isMedicationStrict(firstName);
-          
+
           if (fullNameIsMed || firstNameIsMed) {
-            console.log('⚠️ Name matches a medication, rejecting');
+            logger.debug('⚠️ Name matches a medication, rejecting');
             return undefined;
           }
         } catch (error) {
-          console.warn('⚠️ Could not validate against medication database:', error);
+          logger.warn('⚠️ Could not validate against medication database:', error);
         }
-        
-        console.log(`✓ Extracted patient name: ${fullName}`);
+
+        logger.debug(`✓ Extracted patient name: ${fullName}`);
         return fullName;
       }
     }
@@ -357,9 +358,9 @@ export class OCRService {
   private static extractStrength(lines: string[]): string | undefined {
     // Line 1 = Drug Name + Strength
     if (lines.length < 2) return undefined;
-    
+
     const line = lines[1];
-    console.log('🔍 Extracting strength from Line 1:', line);
+    logger.debug('🔍 Extracting strength from Line 1:', line);
     
     // Look for strength with explicit units: 100MG, 500MCG, 2.5ML
     const strengthPattern = /(\d+(?:\.\d+)?)\s*(MG|MCG|G|ML|UNITS?)\b/i;
@@ -371,12 +372,12 @@ export class OCRService {
       
       // Reasonable strength range
       if (num >= 1 && num <= 10000) {
-        console.log('✓ Found strength:', strength);
+        logger.debug('✓ Found strength:', strength);
         return strength;
       }
     }
-    
-    console.log('⚠️ No strength found on Line 1');
+
+    logger.debug('⚠️ No strength found on Line 1');
     return undefined;
   }
 
@@ -387,33 +388,33 @@ export class OCRService {
    */
   private static async extractDrugName(lines: string[], patientName?: string): Promise<string | undefined> {
     if (lines.length === 0) return undefined;
-    
-    console.log('🔍 Extracting drug name...');
-    
+
+    logger.debug('🔍 Extracting drug name...');
+
     // Determine starting line: if patient on line 0, drug is on line 1; otherwise drug is on line 0
     let startLine = 0;
     if (patientName && lines.length > 0 && lines[0].toUpperCase().includes(patientName)) {
       startLine = 1; // Patient on line 0, so drug on line 1
-      console.log('🔍 Patient on line 0, checking line 1 for drug');
+      logger.debug('🔍 Patient on line 0, checking line 1 for drug');
     } else {
-      console.log('🔍 No patient on line 0, checking line 0 for drug');
+      logger.debug('🔍 No patient on line 0, checking line 0 for drug');
     }
     
     // PRIORITY: Check the expected line first (line 2 if patient on line 1, else line 1)
     if (startLine < lines.length) {
-      console.log(`🔍 Checking line ${startLine}: "${lines[startLine]}"`);
+      logger.debug(`🔍 Checking line ${startLine}: "${lines[startLine]}"`);
       const drugName = await this.parseDrugFromLine(lines[startLine], patientName);
       if (drugName) {
-        console.log(`✓ Found drug on line ${startLine}: ${drugName}`);
+        logger.debug(`✓ Found drug on line ${startLine}: ${drugName}`);
         return drugName;
       }
     }
-    
+
     // Fallback: Check nearby lines if priority line didn't work
     for (let i = 0; i < Math.min(10, lines.length); i++) {
       if (i === startLine) continue; // Already checked
       if (i === 0 && patientName) continue; // Skip line 0 if it has patient name
-      console.log(`🔍 Fallback checking line ${i}: "${lines[i]}"`);
+      logger.debug(`🔍 Fallback checking line ${i}: "${lines[i]}"`);
       const line = lines[i];
       
       const drugName = await this.parseDrugFromLine(line, patientName);
@@ -439,7 +440,7 @@ export class OCRService {
       for (const namePart of nameParts) {
         // Exact match or very close match (accounting for OCR errors)
         if (lineUpper.includes(namePart)) {
-          console.log(`⏭️ Skipping line containing patient name "${namePart}": "${line}"`);
+          logger.debug(`⏭️ Skipping line containing patient name "${namePart}": "${line}"`);
           return undefined;
         }
         
@@ -458,7 +459,7 @@ export class OCRService {
           // If >70% of name part characters appear in this word, likely same name
           const similarity = matchCount / namePart.length;
           if (similarity > 0.7 && Math.abs(word.length - namePart.length) <= 3) {
-            console.log(`⏭️ Skipping line with fuzzy name match "${namePart}" ≈ "${word}": "${line}"`);
+            logger.debug(`⏭️ Skipping line with fuzzy name match "${namePart}" ≈ "${word}": "${line}"`);
             return undefined;
           }
         }
@@ -504,24 +505,24 @@ export class OCRService {
       if (twoWords.length >= 8) {
         const validated = await MedicationDatabase.findClosestMedication(twoWords);
         if (validated) {
-          console.log(`✓ Matched multi-word drug: "${twoWords}" -> "${validated}"`);
+          logger.debug(`✓ Matched multi-word drug: "${twoWords}" -> "${validated}"`);
           return validated;
         }
         // If no database match but looks like a valid drug name format, use OCR text
         if (/^[A-Z]{3,}\s+[A-Z]{2,}$/.test(twoWords)) {
-          console.log(`✓ Using OCR text for drug (not in database): "${twoWords}"`);
+          logger.debug(`✓ Using OCR text for drug (not in database): "${twoWords}"`);
           return twoWords;
         }
       }
     }
-    
+
     // Try matching first 3 words (for longer drug names)
     if (words.length >= 3) {
       const threeWords = words.slice(0, 3).join(' ').replace(/[^A-Z\s-]/gi, '').trim().toUpperCase();
       if (threeWords.length >= 10) {
         const validated = await MedicationDatabase.findClosestMedication(threeWords);
         if (validated) {
-          console.log(`✓ Matched multi-word drug: "${threeWords}" -> "${validated}"`);
+          logger.debug(`✓ Matched multi-word drug: "${threeWords}" -> "${validated}"`);
           return validated;
         }
       }
@@ -609,9 +610,9 @@ export class OCRService {
   private static extractDosage(lines: string[], strength?: string): string | undefined {
     // Lines 2-4 = Dosage, Frequency, Duration
     if (lines.length < 3) return undefined;
-    
+
     const relevantLines = lines.slice(2, 5);
-    console.log('🔍 Extracting dosage from Lines 2-4:', relevantLines);
+    logger.debug('🔍 Extracting dosage from Lines 2-4:', relevantLines);
     
     const text = relevantLines.join(' ');
     
@@ -631,7 +632,7 @@ export class OCRService {
         if (strength && dosage === strength) {
           continue; // Skip if it matches strength
         }
-        console.log('✓ Found dosage:', dosage);
+        logger.debug('✓ Found dosage:', dosage);
         return dosage;
       }
     }
@@ -647,9 +648,9 @@ export class OCRService {
   private static extractFrequency(lines: string[]): string | undefined {
     // Lines 2-7 = Dosage, Frequency, Duration area
     if (lines.length < 3) return undefined;
-    
+
     const relevantLines = lines.slice(2, 8);
-    console.log('🔍 Extracting frequency from Lines 2-7:', relevantLines);
+    logger.debug('🔍 Extracting frequency from Lines 2-7:', relevantLines);
     
     const text = relevantLines.join(' ');
     
@@ -693,8 +694,8 @@ export class OCRService {
         
         // Normalize medical abbreviations
         frequency = this.normalizeMedicalAbbreviation(frequency);
-        
-        console.log('✓ Found frequency:', frequency.toUpperCase());
+
+        logger.debug('✓ Found frequency:', frequency.toUpperCase());
         return frequency.toUpperCase();
       }
     }
@@ -709,16 +710,16 @@ export class OCRService {
   private static extractDuration(lines: string[]): string | undefined {
     // Duration may be on Lines 2-7
     if (lines.length < 3) return undefined;
-    
+
     const relevantLines = lines.slice(2, 8);
-    console.log('🔍 Extracting duration from Lines 2-7:', relevantLines);
+    logger.debug('🔍 Extracting duration from Lines 2-7:', relevantLines);
     
     const text = relevantLines.join(' ');
     
     // Check for "AS NEEDED" first (common for PRN medications)
     // Handle OCR errors: "AS NEE", "AS NEED", "PRN"
     if (/AS\s+NEE[D]?|PRN/i.test(text)) {
-      console.log('✓ Found duration: AS NEEDED');
+      logger.debug('✓ Found duration: AS NEEDED');
       return 'AS NEEDED';
     }
     
@@ -733,7 +734,7 @@ export class OCRService {
     for (const pattern of durationPatterns) {
       const match = text.match(pattern);
       if (match && match[1]) {
-        console.log('✓ Found duration:', match[1].trim());
+        logger.debug('✓ Found duration:', match[1].trim());
         return match[1].trim();
       }
     }
@@ -748,9 +749,9 @@ export class OCRService {
    */
   private static extractAdditionalInstructions(lines: string[]): string | undefined {
     if (lines.length < 3) return undefined;
-    
+
     const relevantLines = lines.slice(2, 8);
-    console.log('🔍 Extracting additional instructions from Lines 2-7:', relevantLines);
+    logger.debug('🔍 Extracting additional instructions from Lines 2-7:', relevantLines);
     
     const text = relevantLines.join(' ');
     const instructions: string[] = [];
@@ -803,7 +804,7 @@ export class OCRService {
     
     if (instructions.length > 0) {
       const result = instructions.join('; ');
-      console.log('✓ Found additional instructions:', result);
+      logger.debug('✓ Found additional instructions:', result);
       return result;
     }
     
@@ -819,10 +820,10 @@ export class OCRService {
   private static extractRxNumber(lines: string[]): string | undefined {
     // Line 6-8 = RX Number (position may vary after restructuring)
     if (lines.length < 7) return undefined;
-    
+
     // Check lines 6-8 for RX number
     const searchLines = lines.slice(6, 9);
-    console.log('🔍 Searching Lines 6-8 for RX number:', searchLines);
+    logger.debug('🔍 Searching Lines 6-8 for RX number:', searchLines);
     
     for (const line of searchLines) {
       // Clean line - remove leading/trailing non-alphanumeric
@@ -856,14 +857,14 @@ export class OCRService {
           // Must be at least 7 digits total
           const digitCount = rxNum.replace(/[^0-9]/g, '').length;
           if (digitCount >= 7) {
-            console.log('✓ Found RX number:', rxNum);
+            logger.debug('✓ Found RX number:', rxNum);
             return rxNum;
           }
         }
       }
     }
 
-    console.log('⚠️ No RX number found on Lines 5-7');
+    logger.debug('⚠️ No RX number found on Lines 5-7');
     return undefined;
   }
 
@@ -888,9 +889,9 @@ export class OCRService {
   private static extractQuantity(lines: string[]): string | undefined {
     // Line 7-9 = Quantity (position may vary, especially after address line)
     if (lines.length < 8) return undefined;
-    
+
     const searchLines = [lines[7], lines.length > 8 ? lines[8] : '', lines.length > 9 ? lines[9] : ''];
-    console.log('🔍 Extracting quantity from Lines 7-9:', searchLines);
+    logger.debug('🔍 Extracting quantity from Lines 7-9:', searchLines);
     
     for (const line of searchLines) {
       if (!line) continue;
@@ -900,16 +901,16 @@ export class OCRService {
       if (prefixMatch) {
         const qty = parseInt(prefixMatch[1], 10);
         if (qty >= 1 && qty <= 1000) {
-          console.log('✓ Found quantity (OCR corrected):', prefixMatch[1]);
+          logger.debug('✓ Found quantity (OCR corrected):', prefixMatch[1]);
           return prefixMatch[1];
         }
       }
-      
+
       // Match line that's just 1-3 digits (common for quantity)
       if (/^(\d{1,3})$/.test(line)) {
         const qty = parseInt(line, 10);
         if (qty >= 1 && qty <= 1000) {
-          console.log('✓ Found quantity:', line);
+          logger.debug('✓ Found quantity:', line);
           return line;
         }
       }
@@ -930,7 +931,7 @@ export class OCRService {
           const qty = match[1].trim();
           const qtyNum = parseInt(qty, 10);
           if (qtyNum >= 1 && qtyNum <= 1000) {
-            console.log('✓ Found quantity:', qty);
+            logger.debug('✓ Found quantity:', qty);
             return qty;
           }
         }
@@ -948,15 +949,15 @@ export class OCRService {
   private static extractRefills(lines: string[]): string | undefined {
     // Lines 7-9 may contain refill information
     if (lines.length < 8) return undefined;
-    
+
     const relevantLines = lines.slice(7, 10);
-    console.log('🔍 Extracting refills from Lines 7-9:', relevantLines);
+    logger.debug('🔍 Extracting refills from Lines 7-9:', relevantLines);
     
     const text = relevantLines.join(' ');
     
     // Check for explicit "NO REFILLS" text
     if (/NO\s*REFILLS?/i.test(text)) {
-      console.log('✓ Found refills: NO REFILLS');
+      logger.debug('✓ Found refills: NO REFILLS');
       return 'NO REFILLS';
     }
     
@@ -969,12 +970,12 @@ export class OCRService {
       refillText = refillText.replace(/B/g, '8').replace(/S/g, '5').replace(/O/g, '0');
       // "P", "yw" often means "0" or "NO"
       if (/^[Ppyw0]+$/.test(refillText)) {
-        console.log('✓ Found refills: NO REFILLS (OCR corrected from P/0/yw)');
+        logger.debug('✓ Found refills: NO REFILLS (OCR corrected from P/0/yw)');
         return 'NO REFILLS';
       }
       const refillCount = refillText.replace(/[^0-9]/g, '');
       if (refillCount && parseInt(refillCount) >= 0) {
-        console.log(`✓ Found refills: ${refillCount}`);
+        logger.debug(`✓ Found refills: ${refillCount}`);
         return refillCount;
       }
     }
@@ -994,13 +995,13 @@ export class OCRService {
         const refills = match[1].trim().toLowerCase();
         // "no" or "none" = "NO REFILLS"
         if (refills === 'no' || refills === 'none') {
-          console.log('✓ Found refills: NO REFILLS');
+          logger.debug('✓ Found refills: NO REFILLS');
           return 'NO REFILLS';
         }
         // Check if it's a valid number
         const refillNum = parseInt(refills, 10);
         if (!isNaN(refillNum) && refillNum >= 0 && refillNum <= 99) {
-          console.log('✓ Found refills:', refills);
+          logger.debug('✓ Found refills:', refills);
           return refills;
         }
       }
@@ -1017,9 +1018,9 @@ export class OCRService {
   private static extractRefillsBeforeDate(lines: string[]): string | undefined {
     // Lines 5-8 may contain refill date information
     if (lines.length < 6) return undefined;
-    
+
     const relevantLines = lines.slice(5, 9);
-    console.log('🔍 Extracting refills before date from Lines 5-8:', relevantLines);
+    logger.debug('🔍 Extracting refills before date from Lines 5-8:', relevantLines);
     
     const text = relevantLines.join(' ');
     
@@ -1034,7 +1035,7 @@ export class OCRService {
     for (const pattern of datePatterns) {
       const match = text.match(pattern);
       if (match && match[1]) {
-        console.log('✓ Found refills before date:', match[1].trim());
+        logger.debug('✓ Found refills before date:', match[1].trim());
         return match[1].trim();
       }
     }
@@ -1104,9 +1105,9 @@ export class OCRService {
   private static extractPharmacyPhone(lines: string[]): string | undefined {
     // Line 10 or last 3 lines = Pharmacy Phone
     if (lines.length < 3) return undefined;
-    
+
     const relevantLines = lines.slice(-3);
-    console.log('🔍 Extracting pharmacy phone from last 3 lines:', relevantLines);
+    logger.debug('🔍 Extracting pharmacy phone from last 3 lines:', relevantLines);
     
     // First, try to reconstruct phone from split lines
     // Example 1: "979) 7 6" + "2S) 179-2006" -> "(979) 779-2006"
@@ -1124,7 +1125,7 @@ export class OCRService {
       const phone = areaCode + correctedExchange + lineNum;
       if (phone.length === 10) {
         const formattedPhone = `(${phone.slice(0,3)}) ${phone.slice(3,6)}-${phone.slice(6)}`;
-        console.log('✓ Found pharmacy phone (reconstructed from split):', formattedPhone);
+        logger.debug('✓ Found pharmacy phone (reconstructed from split):', formattedPhone);
         return formattedPhone;
       }
     }
@@ -1152,7 +1153,7 @@ export class OCRService {
       const phone = areaCode + finalExchange + finalLineNum;
       if (phone.length === 10) {
         const formattedPhone = `(${phone.slice(0,3)}) ${phone.slice(3,6)}-${phone.slice(6)}`;
-        console.log('✓ Found pharmacy phone (reconstructed from malformed):', formattedPhone);
+        logger.debug('✓ Found pharmacy phone (reconstructed from malformed):', formattedPhone);
         return formattedPhone;
       }
     }
@@ -1212,7 +1213,7 @@ export class OCRService {
           
           if (phone.length === 10) {
             const formattedPhone = `(${phone.slice(0,3)}) ${phone.slice(3,6)}-${phone.slice(6)}`;
-            console.log('✓ Found pharmacy phone:', formattedPhone);
+            logger.debug('✓ Found pharmacy phone:', formattedPhone);
             return formattedPhone;
           }
         }

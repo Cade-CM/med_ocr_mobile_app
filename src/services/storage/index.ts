@@ -43,6 +43,7 @@ export {
   getAdherenceRecords,
   getAdherenceRecordsForMedication,
   getPatientStats,
+  invalidatePatientStatsCache,
 } from './adherence';
 
 // Event operations
@@ -148,6 +149,7 @@ export const StorageService = {
   getAdherenceRecords: adherence.getAdherenceRecords,
   getAdherenceRecordsForMedication: adherence.getAdherenceRecordsForMedication,
   getPatientStats: adherence.getPatientStats,
+  invalidatePatientStatsCache: adherence.invalidatePatientStatsCache,
 
   // Event operations
   saveEvent: events.saveEvent,

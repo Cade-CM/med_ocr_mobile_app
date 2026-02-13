@@ -20,6 +20,7 @@ import { signInWithGoogle } from '@services/OAuthService';
 import { supabase } from '@config/supabase';
 import { authStyles as styles, colors as authColors } from '../../styles/authStyles';
 import { useTheme } from '../../context/ThemeContext';
+import { logger } from '@utils/logger';
 
 // Google OAuth is enabled - configured in Supabase Dashboard
 const GOOGLE_OAUTH_ENABLED = true;
@@ -72,7 +73,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
         Alert.alert('Error', 'Invalid login response.');
       }
     } catch (error: any) {
-      console.error('Error during login:', error);
+      logger.error('Error during login:', error);
       Alert.alert('Error', error?.message || 'Failed to log in. Please try again.');
     } finally {
       setIsLoading(false);
@@ -142,7 +143,7 @@ const LoginScreen: React.FC<Props> = ({ navigation }) => {
         }
       }
     } catch (error: any) {
-      console.error('Google Sign-In error:', error);
+      logger.error('Google Sign-In error:', error);
       Alert.alert('Error', 'An unexpected error occurred. Please try again.');
     } finally {
       setIsLoading(false);

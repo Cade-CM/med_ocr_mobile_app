@@ -17,6 +17,7 @@ import { MLKitOCRService, ScanProgress } from '@services/MLKitOCRService';
 import { OCRService } from '@services/OCRService';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useTheme } from '../../context/ThemeContext';
+import { logger } from '@utils/logger';
 
 // Dynamically import camera modules - they crash in Expo Go
 let Camera: any = null;
@@ -33,7 +34,7 @@ try {
   TextRecognition = require('@react-native-ml-kit/text-recognition').default;
   CAMERA_AVAILABLE = true;
 } catch (error) {
-  console.log('Camera modules not available (Expo Go mode):', error);
+  logger.info('Camera modules not available (Expo Go mode):', error);
   CAMERA_AVAILABLE = false;
 }
 
@@ -205,7 +206,7 @@ const LiveScannerScreen: React.FC<Props> = ({ navigation }) => {
         // Ignore cleanup errors
       }
     } catch (error) {
-      console.log('Frame capture error (non-critical):', error);
+      logger.debug('Frame capture error (non-critical):', error);
     }
   }, [isScanning, isProcessing, enableTorch]);
 
@@ -247,33 +248,33 @@ const LiveScannerScreen: React.FC<Props> = ({ navigation }) => {
     try {
       const accumulatedText = MLKitOCRService.getAccumulatedText();
       const stats = MLKitOCRService.getStats();
-      
-      console.log('=== LIVE SCAN COMPLETE ===');
-      console.log('Unique lines:', stats.uniqueLines);
-      console.log('Total chars:', stats.totalChars);
-      console.log('Scan duration:', (stats.scanDuration / 1000).toFixed(1), 'seconds');
-      console.log('Avg confidence:', (stats.avgConfidence * 100).toFixed(1) + '%');
-      console.log('==========================');
+
+      logger.info('=== LIVE SCAN COMPLETE ===');
+      logger.info('Unique lines:', stats.uniqueLines);
+      logger.info('Total chars:', stats.totalChars);
+      logger.info('Scan duration:', (stats.scanDuration / 1000).toFixed(1), 'seconds');
+      logger.info('Avg confidence:', (stats.avgConfidence * 100).toFixed(1) + '%');
+      logger.info('==========================');
 
       // Assess quality for user feedback
       const quality = MLKitOCRService.assessQuality();
-      
-      console.log('Quality Assessment:', {
+
+      logger.info('Quality Assessment:', {
         isAcceptable: quality.isAcceptable,
         confidence: Math.round(quality.confidence * 100) + '%',
         detectedFields: quality.detectedFields,
       });
 
       // Parse on-device using local heuristics
-      console.log('📱 Parsing on-device...');
+      logger.info('Parsing on-device...');
       const parsedData = await OCRService.parseMedicationLabel(accumulatedText);
 
-      console.log('=== PARSED MEDICATION DATA ===');
-      console.log('Patient Name:', parsedData.patientName || '(not found)');
-      console.log('Drug Name:', parsedData.drugName || '(not found)');
-      console.log('Strength:', parsedData.strength || '(not found)');
-      console.log('Confidence:', parsedData.confidence.toFixed(1) + '%');
-      console.log('==============================');
+      logger.info('=== PARSED MEDICATION DATA ===');
+      logger.info('Patient Name:', parsedData.patientName || '(not found)');
+      logger.info('Drug Name:', parsedData.drugName || '(not found)');
+      logger.info('Strength:', parsedData.strength || '(not found)');
+      logger.info('Confidence:', parsedData.confidence.toFixed(1) + '%');
+      logger.info('==============================');
 
       // Navigate to review screen
       navigation.replace('MedicationReview', {
@@ -282,7 +283,7 @@ const LiveScannerScreen: React.FC<Props> = ({ navigation }) => {
         parsedData: parsedData,
       });
     } catch (error: any) {
-      console.error('Processing error:', error);
+      logger.error('Processing error:', error);
       Alert.alert(
         'Processing Error',
         'Failed to process scanned text. Please try again.',

@@ -5,6 +5,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { STORAGE_KEYS } from './keys';
 import * as BackendService from '../BackendService';
+import { logger } from '@utils/logger';
 
 /**
  * Local user profile interface
@@ -34,7 +35,7 @@ export async function getCurrentUserId(): Promise<string | null> {
   try {
     return await AsyncStorage.getItem(STORAGE_KEYS.CURRENT_USER);
   } catch (error) {
-    console.error('Error getting current user ID:', error);
+    logger.error('Error getting current user ID:', error);
     return null;
   }
 }
@@ -46,7 +47,7 @@ export async function setCurrentUserId(userId: string): Promise<void> {
   try {
     await AsyncStorage.setItem(STORAGE_KEYS.CURRENT_USER, userId);
   } catch (error) {
-    console.error('Error setting current user ID:', error);
+    logger.error('Error setting current user ID:', error);
   }
 }
 
@@ -61,7 +62,7 @@ export async function getUserIdFromEmail(email: string): Promise<string | null> 
     const lookup: { [email: string]: string } = JSON.parse(lookupData);
     return lookup[email.toLowerCase()] || null;
   } catch (error) {
-    console.error('Error getting user ID from email:', error);
+    logger.error('Error getting user ID from email:', error);
     return null;
   }
 }
@@ -91,11 +92,11 @@ export async function registerUser(email: string, firstName: string, lastName: s
     
     // Set as current user immediately after registration
     await setCurrentUserId(userId);
-    
-    console.log(`✅ Registered new user with de-identified ID: ${userId}`);
+
+    logger.info(`✅ Registered new user with de-identified ID: ${userId}`);
     return userId;
   } catch (error) {
-    console.error('Error registering user:', error);
+    logger.error('Error registering user:', error);
     throw error;
   }
 }
@@ -107,12 +108,12 @@ export async function loginUser(email: string): Promise<boolean> {
   try {
     const userId = await getUserIdFromEmail(email);
     if (!userId) return false;
-    
+
     await setCurrentUserId(userId);
-    console.log(`✅ User logged in with de-identified ID: ${userId}`);
+    logger.info(`✅ User logged in with de-identified ID: ${userId}`);
     return true;
   } catch (error) {
-    console.error('Error logging in user:', error);
+    logger.error('Error logging in user:', error);
     return false;
   }
 }
@@ -123,9 +124,9 @@ export async function loginUser(email: string): Promise<boolean> {
 export async function logoutUser(): Promise<void> {
   try {
     await AsyncStorage.removeItem(STORAGE_KEYS.CURRENT_USER);
-    console.log('✅ User logged out');
+    logger.info('✅ User logged out');
   } catch (error) {
-    console.error('Error logging out user:', error);
+    logger.error('Error logging out user:', error);
   }
 }
 
@@ -140,7 +141,7 @@ export async function getUserProfile(): Promise<any | null> {
     const data = await AsyncStorage.getItem(profileKey);
     return data ? JSON.parse(data) : null;
   } catch (error) {
-    console.error('Error getting user profile:', error);
+    logger.error('Error getting user profile:', error);
     return null;
   }
 }
@@ -179,7 +180,7 @@ export async function updateUserProfile(data: {
     try {
       await BackendService.updateUserProfile(backendPayload);
     } catch (err) {
-      console.error('Backend profile update failed:', err);
+      logger.error('Backend profile update failed:', err);
     }
 
     // Update local AsyncStorage for offline support
@@ -192,9 +193,9 @@ export async function updateUserProfile(data: {
       updatedAt: new Date().toISOString(),
     };
     await AsyncStorage.setItem(profileKey, JSON.stringify(updatedProfile));
-    console.log(`✅ Updated profile for user_key: ${user_key}`);
+    logger.info(`✅ Updated profile for user_key: ${user_key}`);
   } catch (error) {
-    console.error('Error updating user profile:', error);
+    logger.error('Error updating user profile:', error);
     throw error;
   }
 }

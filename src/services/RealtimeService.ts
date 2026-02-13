@@ -20,6 +20,7 @@
 
 import { supabase } from '@config/supabase';
 import { RealtimeChannel } from '@supabase/supabase-js';
+import { logger } from '@utils/logger';
 
 export type MedicationChangeCallback = (payload: {
   eventType: 'INSERT' | 'UPDATE' | 'DELETE';
@@ -42,7 +43,7 @@ export async function subscribeMedicationChanges(
     try {
       await supabase.removeChannel(medicationsChannel);
     } catch (e) {
-      console.warn('Error removing existing channel:', e);
+      logger.warn('Error removing existing channel', { error: e });
     }
     medicationsChannel = null;
   }
@@ -63,7 +64,7 @@ export async function subscribeMedicationChanges(
         filter: `user_key=eq.${userKey}`,
       },
       (payload) => {
-        console.log('📡 Medication change received:', payload.eventType);
+        logger.debug('Medication change received', { eventType: payload.eventType });
         callback({
           eventType: payload.eventType as 'INSERT' | 'UPDATE' | 'DELETE',
           new: payload.new as Record<string, any> | null,
@@ -72,7 +73,7 @@ export async function subscribeMedicationChanges(
       }
     )
     .subscribe((status) => {
-      console.log('📡 Supabase Realtime status:', status);
+      logger.debug('Supabase Realtime status', { status });
     });
 
   // Return unsubscribe function
@@ -102,7 +103,7 @@ export async function subscribeEventChanges(
         filter: `user_key=eq.${userKey}`,
       },
       (payload) => {
-        console.log('📡 Event change received:', payload.eventType);
+        logger.debug('Event change received', { eventType: payload.eventType });
         callback({
           eventType: payload.eventType as 'INSERT' | 'UPDATE' | 'DELETE',
           new: payload.new as Record<string, any> | null,

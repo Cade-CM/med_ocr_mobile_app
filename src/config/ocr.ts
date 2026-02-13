@@ -1,22 +1,24 @@
 /**
  * OCR Configuration - On-Device First Architecture
- * 
+ *
  * Best Practices for 2026:
  * - Default to on-device OCR (ML Kit on Android, Vision on iOS)
  * - Do local post-processing (regex, heuristics, dictionaries)
  * - Only send EXTRACTED TEXT to backend for sync/storage (not images, not for re-parsing)
- * 
+ *
  * Privacy by Design:
  * - Minimizes PHI exposure by keeping images on-device
  * - Reduces compliance surface area (no raw clinical photos transmitted)
  * - Backend only receives structured medication data for sync
- * 
+ *
  * When backend IS needed:
  * - Syncing medication data to cloud storage
  * - Analytics and adherence tracking
  * - Provider visibility (if applicable)
  * - NOT for OCR or parsing (that's all on-device)
  */
+
+import { logger } from '@utils/logger';
 
 export interface OCRConfig {
   // ============================================================================
@@ -227,10 +229,10 @@ export function assessOCRQuality(
  */
 export function logOCRMetrics(assessment: OCRQualityAssessment): void {
   const config = getOCRConfig();
-  
+
   if (!config.enableDebugLogging) return;
-  
-  console.log('📊 OCR Quality Metrics:', {
+
+  logger.debug('📊 OCR Quality Metrics', {
     confidence: Math.round(assessment.confidence * 100) + '%',
     isAcceptable: assessment.isAcceptable,
     issues: assessment.issues,

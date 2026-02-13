@@ -18,6 +18,7 @@ import { requireUserKey, AuthRequiredError } from '@services/AuthService';
 import { MaterialIcons as Icon } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useTheme } from '../../context/ThemeContext';
+import { logger } from '@utils/logger';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProfileSetup'>;
 
@@ -78,12 +79,12 @@ const ProfileSetupScreen: React.FC<Props> = ({ navigation, route }) => {
       const rawPhone = phoneNumber.replace(/\D/g, '');
       
       // Get user_key from session - will throw if not authenticated
-      console.log('ProfileSetup: Getting user_key from session...');
+      logger.debug('ProfileSetup: Getting user_key from session...');
       const user_key = await requireUserKey();
-      console.log('ProfileSetup: Got user_key:', user_key);
-      
+      logger.debug('ProfileSetup: Got user_key', { user_key });
+
       // Update profile
-      console.log('ProfileSetup: Updating profile...');
+      logger.debug('ProfileSetup: Updating profile...');
       await StorageService.updateUserProfile({
         user_key,
         firstName: trimmedFirst,
@@ -97,12 +98,12 @@ const ProfileSetupScreen: React.FC<Props> = ({ navigation, route }) => {
       
       // Add patient name to local database (for OCR validation)
       await StorageService.savePatientName(trimmedFirst.toUpperCase(), trimmedLast.toUpperCase());
-      console.log('Profile setup complete, navigating to Home');
+      logger.info('Profile setup complete, navigating to Home');
       navigation.replace('Home');
     } catch (error: any) {
-      console.error('Error during profile setup:', error);
+      logger.error('Error during profile setup:', error);
       if (error instanceof AuthRequiredError) {
-        console.log('ProfileSetup: AuthRequiredError - redirecting to Login');
+        logger.info('ProfileSetup: AuthRequiredError - redirecting to Login');
         Alert.alert('Session Expired', 'Please sign in again.');
         navigation.replace('Login');
         return;

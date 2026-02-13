@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import {Medication, ReminderOffsets, UserPreferences} from '@types';
 import {SchedulingService} from './SchedulingService';
 import {StorageService} from './StorageService';
+import { logger } from '@utils/logger';
 
 // Notification type identifiers
 export type NotificationType = 'before' | 'at' | 'after';
@@ -84,7 +85,7 @@ export class NotificationService {
         return timeDiff < 60 * 60 * 1000; // Within 1 hour
       });
     } catch (error) {
-      console.error('Error checking medication status:', error);
+      logger.error('Error checking medication status:', error);
       return false;
     }
   }
@@ -247,7 +248,7 @@ export class NotificationService {
         }
       }
     } catch (error) {
-      console.error('Error scheduling all notifications:', error);
+      logger.error('Error scheduling all notifications:', error);
     }
   }
 

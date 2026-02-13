@@ -20,6 +20,7 @@ import { signInWithGoogle } from '@services/OAuthService';
 import { supabase } from '@config/supabase';
 import { authStyles as styles } from '../../styles/authStyles';
 import { useTheme } from '../../context/ThemeContext';
+import { logger } from '@utils/logger';
 
 // Google OAuth is enabled - configured in Supabase Dashboard
 const GOOGLE_OAUTH_ENABLED = true;
@@ -72,7 +73,7 @@ const SignUpScreen: React.FC<Props> = ({ navigation }) => {
         }
       }
     } catch (error: any) {
-      console.error('Google Sign-Up error:', error);
+      logger.error('Google Sign-Up error:', error);
       Alert.alert('Error', 'An unexpected error occurred. Please try again.');
     } finally {
       setIsLoading(false);
@@ -118,7 +119,7 @@ const SignUpScreen: React.FC<Props> = ({ navigation }) => {
           reject(new Error('Request timed out. Please check your internet connection and try again.'));
         }, 10000));
         const user: UserResponse = await Promise.race([signupUser(request), timeoutPromise]);
-        console.log('Sign up successful, user:', user);
+        logger.info('Sign up successful', { userId: user.user_key });
         
         // Check if we have an active session (email confirmation may be required)
         const { data: { session } } = await supabase.auth.getSession();
@@ -139,7 +140,7 @@ const SignUpScreen: React.FC<Props> = ({ navigation }) => {
           navigation.replace('Login');
         }
       } catch (error: any) {
-        console.error('Error during sign up:', error);
+        logger.error('Error during sign up:', error);
         let message = 'Failed to create account. Please try again.';
         if (timeoutError) {
           message = 'Sign-up request timed out. Please check your internet connection and try again.';

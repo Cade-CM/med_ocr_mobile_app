@@ -13,6 +13,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from '../../context/ThemeContext';
+import { logger } from '@utils/logger';
 
 const FIRST_LAUNCH_KEY = 'medbuddy_first_launch_complete';
 
@@ -148,7 +149,7 @@ const NotificationSetupScreen: React.FC<NotificationSetupScreenProps> = ({ onCom
         );
       }
     } catch (error) {
-      console.error('Error opening alarm settings:', error);
+      logger.error('Error opening alarm settings:', error);
     }
   };
 
@@ -163,7 +164,7 @@ const NotificationSetupScreen: React.FC<NotificationSetupScreenProps> = ({ onCom
         );
       }
     } catch (error) {
-      console.error('Error opening battery settings:', error);
+      logger.error('Error opening battery settings:', error);
     }
   };
 

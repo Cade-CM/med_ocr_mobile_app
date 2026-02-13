@@ -20,6 +20,7 @@ import * as ImagePicker from 'expo-image-picker';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import * as BackendService from '@services/BackendService';
 import { useTheme } from '../../context/ThemeContext';
+import { logger } from '@utils/logger';
 
 // Format phone number as +1 (XXX) XXX-XXXX
 const formatPhoneNumber = (value: string): string => {
@@ -119,7 +120,7 @@ const EditProfileScreen: React.FC = () => {
         setProfilePhoto(profile.avatar_url);
       }
     } catch (error) {
-      console.error('Error loading profile:', error);
+      logger.error('Error loading profile:', error);
     } finally {
       setIsLoadingProfile(false);
     }
@@ -179,7 +180,7 @@ const EditProfileScreen: React.FC = () => {
       setHasChanges(false);
       return true;
     } catch (e: any) {
-      console.error('Error saving profile:', e);
+      logger.error('Error saving profile:', e);
       Alert.alert('Error', e.message || 'Failed to save profile.');
       return false;
     } finally {
@@ -258,7 +259,7 @@ const EditProfileScreen: React.FC = () => {
           const avatarUrl = await BackendService.uploadAvatar(photoUri);
           setProfilePhoto(avatarUrl);
         } catch (uploadError) {
-          console.error('Error uploading photo:', uploadError);
+          logger.error('Error uploading photo:', uploadError);
           Alert.alert('Upload Failed', 'Failed to sync photo. Please try again.');
         } finally {
           setIsUploadingPhoto(false);

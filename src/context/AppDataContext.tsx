@@ -9,12 +9,13 @@ import React, {
   ReactNode,
 } from "react";
 import { supabase } from '@config/supabase';
-import { 
-  getCurrentUserKey, 
+import {
+  getCurrentUserKey,
   onAuthStateChange,
-  initializeAuthListener 
+  initializeAuthListener
 } from '@services/AuthService';
 import { subscribeMedicationChanges, unsubscribeAll } from '@services/RealtimeService';
+import { logger } from '@utils/logger';
 
 /**
  * Backend medication format - matches Supabase/API response schema.
@@ -64,7 +65,7 @@ export const AppDataProvider = ({ children }: { children: ReactNode }) => {
         }
       })
       .catch(err => {
-        console.warn("No authenticated user on startup", err);
+        logger.warn("No authenticated user on startup", err);
       });
 
     // Initialize the global auth listener
@@ -72,7 +73,7 @@ export const AppDataProvider = ({ children }: { children: ReactNode }) => {
 
     // Subscribe to auth state changes for this context
     const unsubscribeAuthState = onAuthStateChange(async (event, session) => {
-      console.log('📱 AppDataContext: Auth state changed:', event);
+      logger.info('📱 AppDataContext: Auth state changed:', event);
 
       if (event === 'SIGNED_OUT') {
         // Clear all state on logout
@@ -110,20 +111,22 @@ export const AppDataProvider = ({ children }: { children: ReactNode }) => {
     try {
       // Fetch medications directly from Supabase
       // RLS ensures we only get our own medications
+      // Limit to 200 most recent active medications to prevent memory issues
       const { data, error } = await supabase
         .from('medications')
         .select('*')
         .eq('is_active', true)
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .limit(200);  // Add limit to prevent excessive memory usage
 
       if (error) {
-        console.warn("Failed to fetch medications", error);
+        logger.warn("Failed to fetch medications", error);
         return;
       }
-      
+
       setMedications(data || []);
     } catch (err) {
-      console.warn("Error fetching medications", err);
+      logger.error("Error fetching medications", err);
     }
   }, [userKey]);
 
@@ -150,7 +153,7 @@ export const AppDataProvider = ({ children }: { children: ReactNode }) => {
 
       try {
         const unsubscribe = await subscribeMedicationChanges(userKey, (payload) => {
-          console.log("📡 Medication change:", payload.eventType);
+          logger.debug("📡 Medication change:", payload.eventType);
           if (isMounted) {
             refreshMedications();
           }
@@ -162,7 +165,7 @@ export const AppDataProvider = ({ children }: { children: ReactNode }) => {
           unsubscribe();
         }
       } catch (err) {
-        console.warn("Error setting up realtime subscription", err);
+        logger.error("Error setting up realtime subscription", err);
       }
     };
 

@@ -14,11 +14,14 @@ module.exports = function(api) {
             '@screens': './src/screens',
             '@config': './src/config',
             '@components': './src/components',
+            '@utils': './src/utils',
           },
         },
       ],
       // Required for react-native-vision-camera frame processors
       'react-native-worklets-core/plugin',
+      // MUST BE LAST - required for react-native-reanimated
+      'react-native-reanimated/plugin',
     ],
   };
 };

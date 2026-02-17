@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NotificationService } from './src/services/notifications';
 import { navigationRef } from './src/services/NavigationService';
 import * as Notifications from 'expo-notifications';
+import { PaperProvider } from 'react-native-paper';
+import { logger } from './src/utils/logger';
 
 // Screens - Auth
 import SplashScreen from './src/screens/auth/SplashScreen';
@@ -196,7 +198,7 @@ function ThemedStackNavigator({ initialRouteName }: { initialRouteName: string }
           headerRight: () => (
             <TouchableOpacity
               onPress={() => {
-                console.log('Manual Entry button pressed');
+                logger.debug('Manual Entry button pressed');
                 navigation.navigate('MedicationReview', {
                   imageUri: '',
                   rawOcrText: '',
@@ -376,7 +378,7 @@ export default function App() {
         }, 500);
       }
     } catch (error) {
-      console.error('Error checking notification permissions:', error);
+      logger.error('Error checking notification permissions', error);
     }
   };
 
@@ -395,7 +397,7 @@ export default function App() {
         }
       }
     } catch (error) {
-      console.error('Error checking initial notification:', error);
+      logger.error('Error checking initial notification', error);
     }
   };
 
@@ -419,7 +421,7 @@ export default function App() {
       // which already schedules all notifications - no need to call separately
       await NotificationService.initialize();
     } catch (error) {
-      console.error('Error initializing notifications:', error);
+      logger.error('Error initializing notifications', error);
     }
   };
 
@@ -449,7 +451,7 @@ export default function App() {
       const { data: { session } } = await supabase.auth.getSession();
       setIsLoggedIn(session !== null && session.user !== null);
     } catch (error) {
-      console.error('Error checking login status:', error);
+      logger.error('Error checking login status', error);
       setIsLoggedIn(false);
     } finally {
       setIsSessionLoading(false);
@@ -510,13 +512,15 @@ export default function App() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider>
-        <AppDataProvider>
-          <NavigationContainer ref={navigationRef} onReady={handleNavigationReady}>
-            <ThemedStackNavigator initialRouteName={isLoggedIn ? 'Home' : 'Login'} />
-          </NavigationContainer>
-        </AppDataProvider>
-      </ThemeProvider>
+      <PaperProvider>
+        <ThemeProvider>
+          <AppDataProvider>
+            <NavigationContainer ref={navigationRef} onReady={handleNavigationReady}>
+              <ThemedStackNavigator initialRouteName={isLoggedIn ? 'Home' : 'Login'} />
+            </NavigationContainer>
+          </AppDataProvider>
+        </ThemeProvider>
+      </PaperProvider>
     </GestureHandlerRootView>
   );
 }

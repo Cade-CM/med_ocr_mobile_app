@@ -15,6 +15,7 @@ import {StorageService} from '@services/StorageService';
 import {MaterialIcons as Icon} from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useAppData } from '../../context/AppDataContext';
+import { logger } from '@utils/logger';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'LinkRFID'>;
 
@@ -37,7 +38,7 @@ const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
         const supported = await NFCService.isEnabled();
         setNfcSupported(supported);
       } catch (error) {
-        console.log('NFC not available:', error);
+        logger.debug('NFC not available', { error });
         setNfcSupported(false);
       }
     };
@@ -93,7 +94,7 @@ const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
         );
       }
     } catch (error) {
-      console.error('Error linking RFID tag:', error);
+      logger.error('Error linking RFID tag', error);
       Alert.alert(
         'Error',
         'Failed to read RFID tag. Please ensure NFC is enabled and try again.',
@@ -132,7 +133,7 @@ const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
               
               Alert.alert('Success', 'RFID tag has been unlinked from this medication.');
             } catch (error) {
-              console.error('Error removing RFID tag:', error);
+              logger.error('Error removing RFID tag', error);
               Alert.alert('Error', 'Failed to remove RFID tag. Please try again.');
             }
           },

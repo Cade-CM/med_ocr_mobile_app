@@ -16,6 +16,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { signOut } from '@services/AuthService';
 import { fetchUserProfile, uploadAvatar, deleteAvatar, UserProfile } from '@services/BackendService';
 import { useTheme } from '../../context/ThemeContext';
+import { logger } from '@utils/logger';
 
 const MyProfileScreen: React.FC = () => {
   const navigation = useNavigation();
@@ -45,7 +46,7 @@ const MyProfileScreen: React.FC = () => {
         setProfilePhoto(null);
       }
     } catch (error) {
-      console.error('Error loading profile:', error);
+      logger.error('Error loading profile:', error);
     } finally {
       setProfileLoading(false);
     }
@@ -137,7 +138,7 @@ const MyProfileScreen: React.FC = () => {
           const avatarUrl = await uploadAvatar(photoUri);
           setProfilePhoto(avatarUrl);
         } catch (uploadError) {
-          console.error('Error uploading photo:', uploadError);
+          logger.error('Error uploading photo:', uploadError);
           Alert.alert('Upload Failed', 'Failed to sync photo. Please try again.');
           // Revert to previous state
           setProfilePhoto(userProfile?.avatar_url || null);
@@ -146,7 +147,7 @@ const MyProfileScreen: React.FC = () => {
         }
       }
     } catch (error) {
-      console.error('Error picking image:', error);
+      logger.error('Error picking image:', error);
       Alert.alert('Error', 'Failed to select photo. Please try again.');
     }
   };
@@ -157,7 +158,7 @@ const MyProfileScreen: React.FC = () => {
       await deleteAvatar();
       setProfilePhoto(null);
     } catch (error) {
-      console.error('Error removing photo:', error);
+      logger.error('Error removing photo:', error);
       Alert.alert('Error', 'Failed to remove photo. Please try again.');
     } finally {
       setIsUploadingPhoto(false);
@@ -175,7 +176,7 @@ const MyProfileScreen: React.FC = () => {
           })
         );
       } catch (error) {
-        console.error('Error signing out:', error);
+        logger.error('Error signing out:', error);
         Alert.alert('Error', 'Failed to sign out. Please try again.');
       }
     };

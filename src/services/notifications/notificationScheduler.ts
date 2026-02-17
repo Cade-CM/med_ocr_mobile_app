@@ -109,9 +109,7 @@ async function scheduleTrigger(
   try {
     // Don't schedule notifications in the past
     if (trigger.triggerTime.getTime() <= Date.now()) {
-      if (__DEV__) {
         logger.debug(`[Scheduler] Skipping past trigger: ${trigger.triggerId}`);
-      }
       return null;
     }
     
@@ -138,9 +136,7 @@ async function scheduleTrigger(
       },
     });
     
-    if (__DEV__) {
-      logger.debug(`[Scheduler] Scheduled ${trigger.type} notification for ${medication.drugName} at ${trigger.triggerTime.toLocaleTimeString()}`);
-    }
+    logger.debug(`[Scheduler] Scheduled ${trigger.type} notification for ${medication.drugName} at ${trigger.triggerTime.toLocaleTimeString()}`);
 
     return notificationId;
   } catch (error) {
@@ -190,9 +186,7 @@ export async function cancelMedicationNotifications(
     // Remove from storage
     await removeNotificationIdsForMedication(medicationId);
 
-    if (__DEV__) {
-      logger.debug(`[Scheduler] Cancelled ${cancelledCount} notifications for medication ${medicationId}`);
-    }
+    logger.debug(`[Scheduler] Cancelled ${cancelledCount} notifications for medication ${medicationId}`);
 
     return cancelledCount;
   } catch (error) {
@@ -219,7 +213,7 @@ export async function cancelConditionalNotificationsForDose(
       if (success) cancelledCount++;
     }
     
-    if (__DEV__ && cancelledCount > 0) {
+    if (cancelledCount > 0) {
       logger.debug(`[Scheduler] Cancelled ${cancelledCount} conditional notifications for dose at ${doseTime.toLocaleTimeString()}`);
     }
 
@@ -255,9 +249,7 @@ export async function scheduleMedicationNotifications(
     
     // Skip if notifications disabled
     if (!reminderConfig.enabled) {
-      if (__DEV__) {
         logger.debug(`[Scheduler] Notifications disabled for ${medication.drugName}`);
-      }
       return result;
     }
 
@@ -265,9 +257,7 @@ export async function scheduleMedicationNotifications(
     const doses = getUpcomingDoses(medication, SCHEDULING_WINDOW_DAYS);
 
     if (doses.length === 0) {
-      if (__DEV__) {
         logger.debug(`[Scheduler] No upcoming doses for ${medication.drugName}`);
-      }
       return result;
     }
     
@@ -297,9 +287,7 @@ export async function scheduleMedicationNotifications(
       }
     }
     
-    if (__DEV__) {
-      logger.debug(`[Scheduler] Scheduled ${result.scheduledCount} notifications for ${medication.drugName}`);
-    }
+    logger.debug(`[Scheduler] Scheduled ${result.scheduledCount} notifications for ${medication.drugName}`);
   } catch (error) {
     result.success = false;
     result.errors.push(`Failed to schedule: ${error}`);
@@ -328,9 +316,7 @@ export async function scheduleAllNotifications(): Promise<SchedulingResult> {
     // Check for timezone change
     const timezoneChanged = await hasTimezoneChanged();
     if (timezoneChanged) {
-      if (__DEV__) {
         logger.info('[Scheduler] Timezone change detected, rescheduling all');
-      }
       // Cancel all existing notifications
       await Notifications.cancelAllScheduledNotificationsAsync();
       // Update stored timezone
@@ -354,9 +340,7 @@ export async function scheduleAllNotifications(): Promise<SchedulingResult> {
       
       // Check if we're approaching the limit
       if (totalScheduled >= MAX_SCHEDULED_NOTIFICATIONS) {
-        if (__DEV__) {
           logger.warn('[Scheduler] Approaching notification limit, stopping');
-        }
         result.errors.push('Notification limit reached');
         break;
       }
@@ -377,9 +361,7 @@ export async function scheduleAllNotifications(): Promise<SchedulingResult> {
     // Mark refresh time
     await saveLastScheduleRefresh();
 
-    if (__DEV__) {
-      logger.info(`[Scheduler] Total scheduled: ${result.scheduledCount}, cancelled: ${result.cancelledCount}`);
-    }
+    logger.info(`[Scheduler] Total scheduled: ${result.scheduledCount}, cancelled: ${result.cancelledCount}`);
   } catch (error) {
     result.success = false;
     result.errors.push(`Bulk scheduling failed: ${error}`);
@@ -396,9 +378,7 @@ export async function scheduleAllNotifications(): Promise<SchedulingResult> {
 export async function cancelAllNotifications(): Promise<void> {
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
-    if (__DEV__) {
-      logger.info('[Scheduler] Cancelled all notifications');
-    }
+    logger.info('[Scheduler] Cancelled all notifications');
   } catch (error) {
     logger.error('[Scheduler] Error cancelling all notifications:', error);
   }
@@ -412,7 +392,7 @@ export async function getScheduledNotificationCount(): Promise<number> {
     const notifications = await Notifications.getAllScheduledNotificationsAsync();
     return notifications.length;
   } catch (error) {
-    console.error('[Scheduler] Error getting notification count:', error);
+    logger.error('[Scheduler] Error getting notification count:', error);
     return 0;
   }
 }
@@ -424,7 +404,7 @@ export async function getAllScheduledNotifications(): Promise<Notifications.Noti
   try {
     return await Notifications.getAllScheduledNotificationsAsync();
   } catch (error) {
-    console.error('[Scheduler] Error getting all notifications:', error);
+    logger.error('[Scheduler] Error getting all notifications:', error);
     return [];
   }
 }

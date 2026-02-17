@@ -1,3 +1,5 @@
+import { logger } from '@utils/logger';
+
 // Try to import NFC manager, but handle gracefully if not available (Expo Go)
 let NfcManager: any = null;
 let NfcTech: any = null;
@@ -11,7 +13,7 @@ try {
   Ndef = nfcModule.Ndef;
   NfcEvents = nfcModule.NfcEvents;
 } catch (error) {
-  console.log('⚠️ NFC module not available (running in Expo Go)');
+  logger.warn('⚠️ NFC module not available (running in Expo Go)');
 }
 
 /**
@@ -31,7 +33,7 @@ export class NFCService {
 
       // Check if NFC module exists (won't in Expo Go)
       if (!NfcManager || typeof NfcManager.isSupported !== 'function') {
-        if (__DEV__) console.log('⚠️ NFC not available (requires development build)');
+        logger.debug('⚠️ NFC not available (requires development build)');
         this.isAvailable = false;
         this.isInitialized = true;
         return false;
@@ -39,7 +41,7 @@ export class NFCService {
 
       const supported = await NfcManager.isSupported();
       if (!supported) {
-        if (__DEV__) console.log('⚠️ NFC not supported on this device');
+        logger.debug('⚠️ NFC not supported on this device');
         this.isAvailable = false;
         this.isInitialized = true;
         return false;
@@ -48,10 +50,10 @@ export class NFCService {
       await NfcManager.start();
       this.isInitialized = true;
       this.isAvailable = true;
-      if (__DEV__) console.log('✅ NFC Manager initialized');
+      logger.debug('✅ NFC Manager initialized');
       return true;
     } catch (error) {
-      if (__DEV__) console.error('Error initializing NFC:', error);
+      logger.debug('Error initializing NFC', error);
       this.isAvailable = false;
       this.isInitialized = true;
       return false;
@@ -69,7 +71,7 @@ export class NFCService {
       }
       return await NfcManager.isEnabled();
     } catch (error) {
-      if (__DEV__) console.error('Error checking NFC status:', error);
+      logger.debug('Error checking NFC status', error);
       return false;
     }
   }
@@ -83,7 +85,7 @@ export class NFCService {
       // Ensure NFC is initialized
       const initialized = await this.initialize();
       if (!initialized || !this.isAvailable) {
-        if (__DEV__) console.log('⚠️ NFC not available');
+        logger.debug('⚠️ NFC not available');
         return null;
       }
 
@@ -96,38 +98,35 @@ export class NFCService {
         // Ignore - may not have an active request
       }
 
-      if (__DEV__) console.log('[NFC] Requesting NDEF technology...');
-      
+      logger.debug('[NFC] Requesting NDEF technology...');
+
       // Request NFC technology - this blocks until a tag is detected on Android
       await NfcManager.requestTechnology(NfcTech.Ndef);
 
-      if (__DEV__) console.log('[NFC] Technology acquired, getting tag...');
+      logger.debug('[NFC] Technology acquired, getting tag...');
 
       // Get tag information
       const tag = await NfcManager.getTag();
-      
+
       if (!tag || !tag.id) {
-        if (__DEV__) console.log('⚠️ No tag ID found');
+        logger.debug('⚠️ No tag ID found');
         return null;
       }
 
       // Convert tag ID to hex string (handle both string and number[] types)
-      const tagId = typeof tag.id === 'string' 
-        ? tag.id 
+      const tagId = typeof tag.id === 'string'
+        ? tag.id
         : this.byteArrayToHexString(tag.id as number[]);
-      
+
       // Try to parse NDEF data for medication key
       const medicationKey = this.parseTagData(tag);
-      
-      if (__DEV__) {
-        console.log('✅ Tag read successfully:', tagId.substring(0, 8) + '...', 
-          medicationKey ? `(med: ${medicationKey})` : '(no NDEF data)');
-      }
+
+      logger.debug('✅ Tag read successfully');
 
       return { tagId, medicationKey: medicationKey || undefined };
     } catch (error) {
       // Only log if not a deliberate cancellation
-      if (__DEV__ && !this.scanCancelled) console.error('Error reading NFC tag:', error);
+      if (!this.scanCancelled) logger.debug('Error reading NFC tag', error);
       return null;
     } finally {
       // Cancel technology request
@@ -165,7 +164,7 @@ export class NFCService {
     this.scanInProgress = true;
     this.scanCancelled = false;
 
-    if (__DEV__) console.log('[NFC] readTagUntilCancelled started');
+    logger.debug('[NFC] readTagUntilCancelled started');
 
     try {
       // Ensure NFC is initialized
@@ -179,45 +178,43 @@ export class NFCService {
         return { success: false, error: 'NFC is disabled. Please enable it in settings.' };
       }
 
-      if (__DEV__) console.log('[NFC] NFC initialized and enabled, starting scan loop');
+      logger.debug('[NFC] NFC initialized and enabled, starting scan loop');
 
       // Keep trying to read until we get a tag or are cancelled
       while (!this.scanCancelled) {
         try {
-          if (__DEV__) console.log('[NFC] Calling readTag()...');
-          
+          logger.debug('[NFC] Calling readTag()...');
+
           // Read tag - this blocks until a tag is detected
           const tagResult = await this.readTag();
 
-          if (__DEV__) console.log('[NFC] readTag() returned:', tagResult ? 'tag found' : 'null');
+          logger.debug('[NFC] readTag() returned', { found: !!tagResult });
 
           // Check if cancelled while waiting
           if (this.scanCancelled) {
-            if (__DEV__) console.log('[NFC] Scan was cancelled');
+            logger.debug('[NFC] Scan was cancelled');
             return { success: false, error: 'Cancelled' };
           }
 
           if (tagResult) {
-            if (__DEV__) console.log('[NFC] Tag successfully read!');
-            return { 
-              success: true, 
+            logger.debug('[NFC] Tag successfully read!');
+            return {
+              success: true,
               tagId: tagResult.tagId,
               medicationKey: tagResult.medicationKey,
             };
           }
-          
+
           // No tag detected, wait a bit and retry
-          if (__DEV__) console.log('[NFC] No tag detected, waiting before retry...');
+          logger.debug('[NFC] No tag detected, waiting before retry...');
           await new Promise(resolve => setTimeout(resolve, 500));
-          
+
         } catch (error: any) {
           if (this.scanCancelled) {
             return { success: false, error: 'Cancelled' };
           }
           // Log error but continue trying
-          if (__DEV__) {
-            console.log('[NFC] Read attempt failed, retrying...', error.message);
-          }
+          logger.debug('[NFC] Read attempt failed, retrying...', { message: error.message });
           await new Promise(resolve => setTimeout(resolve, 500));
         }
       }
@@ -227,9 +224,7 @@ export class NFCService {
       if (this.scanCancelled) {
         return { success: false, error: 'Cancelled' };
       }
-      if (__DEV__) {
-        console.error('Error reading tag:', error);
-      }
+      logger.debug('Error reading tag', error);
       return { success: false, error: error.message || 'Failed to read tag' };
     } finally {
       this.scanInProgress = false;
@@ -285,8 +280,8 @@ export class NFCService {
           return { success: false, error: 'No tag detected' };
         }
 
-        return { 
-          success: true, 
+        return {
+          success: true,
           tagId: tagResult.tagId,
           medicationKey: tagResult.medicationKey,
         };
@@ -299,9 +294,7 @@ export class NFCService {
       if (error.message === 'Timeout') {
         return { success: false, error: 'Timeout' };
       }
-      if (__DEV__) {
-        console.error('Error reading tag with timeout:', error);
-      }
+      logger.debug('Error reading tag with timeout', error);
       return { success: false, error: error.message || 'Failed to read tag' };
     } finally {
       this.scanInProgress = false;
@@ -319,14 +312,13 @@ export class NFCService {
     try {
       const initialized = await this.initialize();
       if (!initialized || !this.isAvailable) {
-        if (__DEV__) console.log('⚠️ NFC not available for writing');
+        logger.debug('⚠️ NFC not available for writing');
         return false;
       }
 
       await NfcManager.requestTechnology(NfcTech.Ndef);
 
       // Create NDEF message with medication info
-      // Format: MED:<medication_key> for parsing, plus human-readable name
       const bytes = Ndef.encodeMessage([
         Ndef.textRecord(`MED:${medicationKey}`),
         Ndef.textRecord(medicationName),
@@ -334,13 +326,13 @@ export class NFCService {
 
       if (bytes) {
         await NfcManager.ndefHandler.writeNdefMessage(bytes);
-        if (__DEV__) console.log('✅ Tag written successfully with medication_key:', medicationKey);
+        logger.debug('✅ Tag written successfully');
         return true;
       }
 
       return false;
     } catch (error) {
-      if (__DEV__) console.error('Error writing NFC tag:', error);
+      logger.debug('Error writing NFC tag', error);
       return false;
     } finally {
       if (this.isAvailable) {
@@ -354,16 +346,13 @@ export class NFCService {
    */
   static async cancel(): Promise<void> {
     try {
-      this.scanCancelled = true; // Signal cancellation
-      this.scanInProgress = false; // Mark scan as not in progress
+      this.scanCancelled = true;
+      this.scanInProgress = false;
       if (this.isAvailable) {
         await NfcManager.cancelTechnologyRequest();
       }
     } catch (error) {
-      // Ignore errors during cancel - common when no technology was requested
-      if (__DEV__) {
-        console.log('[NFC] Cancel completed (may have no active request)');
-      }
+      logger.debug('[NFC] Cancel completed (may have no active request)');
     }
   }
 
@@ -378,7 +367,7 @@ export class NFCService {
       }
       this.isInitialized = false;
     } catch (error) {
-      if (__DEV__) console.error('Error cleaning up NFC:', error);
+      logger.debug('Error cleaning up NFC', error);
     }
   }
 
@@ -408,7 +397,7 @@ export class NFCService {
       if (!firstRecord) return null;
 
       const text = Ndef.text.decodePayload(firstRecord.payload);
-      
+
       // Check if it's our medication tag format
       if (text.startsWith('MED:')) {
         return text.substring(4); // Remove 'MED:' prefix
@@ -416,7 +405,7 @@ export class NFCService {
 
       return null;
     } catch (error) {
-      if (__DEV__) console.error('Error parsing tag data:', error);
+      logger.debug('Error parsing tag data', error);
       return null;
     }
   }
@@ -430,11 +419,11 @@ export class NFCService {
     try {
       await this.initialize();
       await NfcManager.setEventListener(NfcEvents.DiscoverTag, (tag: any) => {
-        if (__DEV__) console.log('📱 Tag detected');
+        logger.debug('📱 Tag detected');
         callback(tag);
       });
     } catch (error) {
-      if (__DEV__) console.error('Error registering tag event:', error);
+      logger.debug('Error registering tag event', error);
     }
   }
 
@@ -445,7 +434,7 @@ export class NFCService {
     try {
       await NfcManager.setEventListener(NfcEvents.DiscoverTag, null);
     } catch (error) {
-      if (__DEV__) console.error('Error unregistering tag event:', error);
+      logger.debug('Error unregistering tag event', error);
     }
   }
 }

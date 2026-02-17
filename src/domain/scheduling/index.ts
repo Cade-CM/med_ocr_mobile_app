@@ -30,6 +30,7 @@ import {
   TimeComponents,
   logSchedulingDebug,
 } from '../../services/notifications/notificationTime';
+import { logger } from '@utils/logger';
 
 /**
  * Compute upcoming doses for a medication within the scheduling window
@@ -68,17 +69,12 @@ export function getUpcomingDoses(
     if (components) {
       dailyTimes.push(components);
     } else {
-      // Log warning for invalid times (helps debug configuration issues)
-      if (__DEV__) {
-        console.warn('[Scheduling] Skipping invalid reminder time:', time);
-      }
+      logger.warn('[Scheduling] Skipping invalid reminder time', { time });
     }
   }
   
   if (dailyTimes.length === 0) {
-    if (__DEV__) {
-      console.warn('[Scheduling] No valid reminder times for medication:', medication.drugName);
-    }
+    logger.warn('[Scheduling] No valid reminder times for medication');
     return doses;
   }
   

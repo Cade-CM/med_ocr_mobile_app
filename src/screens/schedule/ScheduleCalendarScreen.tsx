@@ -21,6 +21,7 @@ import { RootStackParamList } from '@types';
 import { useTheme } from '../../context/ThemeContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppData } from '../../context/AppDataContext';
+import { logger } from '@utils/logger';
 
 type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 type ViewType = 'daily' | 'weekly' | 'monthly';
@@ -158,7 +159,7 @@ const ScheduleCalendarScreen: React.FC = () => {
     } catch (error) {
       setIsNFCScanning(false);
       Alert.alert('Error', 'An unexpected error occurred. Please try again.');
-      console.error('[Schedule] Quick NFC scan error:', error);
+      logger.error('[Schedule] Quick NFC scan error', error);
     }
   };
   

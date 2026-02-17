@@ -416,14 +416,14 @@ export async function updateUserProfile(payload: Partial<UserProfile>): Promise<
  * user_key is derived from session internally.
  */
 export async function fetchUserProfile(): Promise<UserProfile> {
-  // Always derive from session
-  await requireUserKey(); // Ensure authenticated
+  const userKey = await requireUserKey();
   logger.debug('📖 Supabase fetchUserProfile');
 
-  // Fetch user data (RLS filters automatically)
+  // Fetch user data - explicit filter for performance and to avoid PGRST116
   const { data: userData, error: userError } = await supabase
     .from('users')
     .select('*')
+    .eq('user_key', userKey)
     .single();
 
   if (userError) {
@@ -438,6 +438,7 @@ export async function fetchUserProfile(): Promise<UserProfile> {
   const { data: profileData } = await supabase
     .from('user_profiles')
     .select('*')
+    .eq('user_key', userKey)
     .single() as { data: { nickname?: string; gender?: string; avatar_url?: string; phone_number?: string; birth_date?: string } | null };
 
   // Combine user and profile data

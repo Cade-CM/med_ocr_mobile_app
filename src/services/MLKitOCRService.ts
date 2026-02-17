@@ -13,12 +13,13 @@
 
 import TextRecognition, { TextRecognitionResult, TextBlock } from '@react-native-ml-kit/text-recognition';
 import { ParsedMedicationData } from '@types';
-import { 
-  OCRQualityAssessment, 
-  assessOCRQuality, 
+import {
+  OCRQualityAssessment,
+  assessOCRQuality,
   logOCRMetrics,
-  getOCRConfig 
+  getOCRConfig
 } from '@config/ocr';
+import { logger } from '@utils/logger';
 
 export interface ScanProgress {
   totalTextLength: number;
@@ -98,7 +99,7 @@ class MLKitOCRServiceClass {
       const result = await TextRecognition.recognize(imageUri);
       return result;
     } catch (error) {
-      console.error('ML Kit recognition error:', error);
+      logger.error('ML Kit recognition error', error);
       throw error;
     }
   }

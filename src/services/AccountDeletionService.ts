@@ -20,6 +20,7 @@ import { clearAuthSession } from './storage/secureStorage';
 import { getCurrentUserKey, signOut as authSignOut } from './AuthService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { unsubscribeAll } from './RealtimeService';
+import { logger } from '@utils/logger';
 
 export interface DeletionResult {
   success: boolean;
@@ -202,7 +203,7 @@ export async function getDataDeletionSummary(): Promise<{
       scheduleCount: eventResult.count || 0,
     };
   } catch (error) {
-    console.warn('Error getting deletion summary:', error);
+    logger.warn('Error getting deletion summary:', error);
     return null;
   }
 }
@@ -234,7 +235,7 @@ export async function exportUserData(): Promise<{
       profile: profileResult.data || null,
     };
   } catch (error) {
-    console.warn('Error exporting user data:', error);
+    logger.warn('Error exporting user data:', error);
     return null;
   }
 }

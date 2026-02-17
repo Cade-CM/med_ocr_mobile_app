@@ -7,6 +7,7 @@
 
 import { createNavigationContainerRef, CommonActions } from '@react-navigation/native';
 import { RootStackParamList } from '../types';
+import { logger } from '@utils/logger';
 
 // Create a navigation ref that can be used outside of React components
 export const navigationRef = createNavigationContainerRef<RootStackParamList>();
@@ -29,7 +30,7 @@ export function navigate<RouteName extends keyof RootStackParamList>(
     // Type assertion needed due to react-navigation typing complexity
     navigationRef.navigate(name as any, params as any);
   } else {
-    console.warn('[NavigationService] Navigation not ready, cannot navigate to:', name);
+    logger.warn('[NavigationService] Navigation not ready, cannot navigate to:', name);
   }
 }
 
@@ -51,7 +52,7 @@ export function resetAndNavigate<RouteName extends keyof RootStackParamList>(
       })
     );
   } else {
-    console.warn('[NavigationService] Navigation not ready for reset');
+    logger.warn('[NavigationService] Navigation not ready for reset');
   }
 }
 
@@ -77,7 +78,7 @@ export function navigateToMedicationConfirmation(
       })
     );
   } else {
-    console.warn('[NavigationService] Navigation not ready for medication confirmation');
+    logger.warn('[NavigationService] Navigation not ready for medication confirmation');
   }
 }
 

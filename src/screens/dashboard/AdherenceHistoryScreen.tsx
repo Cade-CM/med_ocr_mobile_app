@@ -13,6 +13,7 @@ import { RootStackParamList, Medication, AdherenceRecord } from '@types';
 import { MaterialIcons } from '@expo/vector-icons';
 import { StorageService } from '@services/StorageService';
 import { useTheme } from '../../context/ThemeContext';
+import { logger } from '@utils/logger';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AdherenceHistory'>;
 
@@ -64,7 +65,7 @@ const AdherenceHistoryScreen: React.FC<Props> = ({ route, navigation }) => {
       calculateStats(medRecords);
       
     } catch (error) {
-      console.error('Error loading adherence data:', error);
+      logger.error('Error loading adherence data', error);
       Alert.alert('Error', 'Failed to load adherence history');
     } finally {
       setIsLoading(false);

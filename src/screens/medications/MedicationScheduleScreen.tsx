@@ -20,6 +20,7 @@ import { NotificationService } from '@services/notifications';
 import {MaterialIcons as Icon} from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useAppData } from '../../context/AppDataContext';
+import { logger } from '@utils/logger';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MedicationSchedule'>;
 
@@ -212,7 +213,7 @@ const MedicationScheduleScreen: React.FC<Props> = ({route, navigation}) => {
           // Reschedule notifications - cancels old ones first, then schedules new
           await NotificationService.rescheduleMedicationReminders(finalMedication.id, finalMedication);
         } catch (err: any) {
-          console.warn('Local storage update failed, saving as new local entry:', err?.message);
+          logger.warn('Local storage update failed, saving as new local entry', { message: err?.message });
           // Local storage may not have this medication yet (e.g., came from backend only).
           // Save it fresh locally instead of the fragile fetch-remap-save fallback.
           await StorageService.saveMedication(finalMedication);

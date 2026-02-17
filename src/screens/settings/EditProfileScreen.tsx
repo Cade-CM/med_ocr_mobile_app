@@ -266,7 +266,7 @@ const EditProfileScreen: React.FC = () => {
         }
       }
     } catch (error) {
-      console.error('Error picking image:', error);
+      logger.error('Error picking image', error);
       Alert.alert('Error', 'Failed to select photo. Please try again.');
     }
   };
@@ -277,7 +277,7 @@ const EditProfileScreen: React.FC = () => {
       await BackendService.deleteAvatar();
       setProfilePhoto(null);
     } catch (error) {
-      console.error('Error removing photo:', error);
+      logger.error('Error removing photo', error);
       Alert.alert('Error', 'Failed to remove photo. Please try again.');
     } finally {
       setIsUploadingPhoto(false);

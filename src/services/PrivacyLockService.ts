@@ -14,6 +14,7 @@
 import * as LocalAuthentication from 'expo-local-authentication';
 import { AppState, AppStateStatus } from 'react-native';
 import { getSecureItem, setSecureItem } from './storage/secureStorage';
+import { logger } from '@utils/logger';
 
 // Settings keys
 const PRIVACY_LOCK_ENABLED_KEY = 'privacy_lock_enabled';
@@ -39,7 +40,7 @@ export async function isBiometricAvailable(): Promise<boolean> {
     const isEnrolled = await LocalAuthentication.isEnrolledAsync();
     return isEnrolled;
   } catch (error) {
-    console.warn('Error checking biometric availability:', error);
+    logger.warn('Error checking biometric availability:', error);
     return false;
   }
 }
@@ -51,7 +52,7 @@ export async function getSupportedAuthTypes(): Promise<LocalAuthentication.Authe
   try {
     return await LocalAuthentication.supportedAuthenticationTypesAsync();
   } catch (error) {
-    console.warn('Error getting auth types:', error);
+    logger.warn('Error getting auth types:', error);
     return [];
   }
 }
@@ -156,7 +157,7 @@ export async function unlockApp(): Promise<boolean> {
 
     return false;
   } catch (error) {
-    console.warn('Authentication error:', error);
+    logger.warn('Authentication error:', error);
     return false;
   }
 }

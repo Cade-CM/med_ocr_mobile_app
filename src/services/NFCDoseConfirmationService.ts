@@ -35,6 +35,7 @@ import { StorageService } from './StorageService';
 import { onDoseMarkedTaken } from './notifications';
 import { Medication, AdherenceRecord } from '@types';
 import * as BackendService from './BackendService';
+import { logger } from '@utils/logger';
 
 // ============================================================================
 // Types
@@ -97,7 +98,7 @@ export class NFCDoseConfirmationService {
       
       return { available: true, enabled: true };
     } catch (error) {
-      console.error('[NFCDoseConfirmation] Error checking NFC availability:', error);
+      logger.error('[NFCDoseConfirmation] Error checking NFC availability:', error);
       return { available: false, enabled: false, error: 'NFC_NOT_SUPPORTED' };
     }
   }
@@ -188,9 +189,9 @@ export class NFCDoseConfirmationService {
         await onDoseMarkedTaken(medication.id, scheduledTime);
       } catch (notifError) {
         // Don't fail confirmation for notification errors
-        console.warn('[NFCDoseConfirmation] Failed to cancel notifications:', notifError);
+        logger.warn('[NFCDoseConfirmation] Failed to cancel notifications:', notifError);
       }
-      
+
       // Log to backend
       try {
         if (medication.medication_key) {
@@ -208,21 +209,19 @@ export class NFCDoseConfirmationService {
         }
       } catch (backendError) {
         // Don't fail confirmation for backend logging errors
-        console.warn('[NFCDoseConfirmation] Failed to log to backend:', backendError);
+        logger.warn('[NFCDoseConfirmation] Failed to log to backend:', backendError);
       }
-      
-      if (__DEV__) {
-        console.log(`[NFCDoseConfirmation] Dose confirmed via NFC for ${medication.drugName}`);
-      }
-      
+
+      logger.debug(`[NFCDoseConfirmation] Dose confirmed via NFC for ${medication.drugName}`);
+
       return {
         success: true,
         medication,
         adherenceRecord: record,
       };
-      
+
     } catch (error) {
-      console.error('[NFCDoseConfirmation] Error confirming dose:', error);
+      logger.error('[NFCDoseConfirmation] Error confirming dose:', error);
       return {
         success: false,
         error: 'CONFIRMATION_FAILED',
@@ -352,9 +351,9 @@ export class NFCDoseConfirmationService {
       try {
         await onDoseMarkedTaken(medication.id, scheduledTime);
       } catch (notifError) {
-        console.warn('[NFCDoseConfirmation] Failed to cancel notifications:', notifError);
+        logger.warn('[NFCDoseConfirmation] Failed to cancel notifications:', notifError);
       }
-      
+
       // Log to backend
       try {
         if (medication.medication_key) {
@@ -371,17 +370,17 @@ export class NFCDoseConfirmationService {
           });
         }
       } catch (backendError) {
-        console.warn('[NFCDoseConfirmation] Failed to log to backend:', backendError);
+        logger.warn('[NFCDoseConfirmation] Failed to log to backend:', backendError);
       }
-      
+
       return {
         success: true,
         medication,
         adherenceRecord: record,
       };
-      
+
     } catch (error) {
-      console.error('[NFCDoseConfirmation] Error in quick confirm:', error);
+      logger.error('[NFCDoseConfirmation] Error in quick confirm:', error);
       return {
         success: false,
         error: 'CONFIRMATION_FAILED',

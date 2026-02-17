@@ -42,7 +42,7 @@ class Logger {
    */
   debug(message: string, data?: any): void {
     if (CURRENT_LOG_LEVEL <= LogLevel.DEBUG) {
-      safeLog(`[DEBUG] ${message}`, data);
+      safeLog.debug(message, data);
     }
   }
 
@@ -52,7 +52,7 @@ class Logger {
    */
   info(message: string, data?: any): void {
     if (CURRENT_LOG_LEVEL <= LogLevel.INFO) {
-      safeLog(`[INFO] ${message}`, data);
+      safeLog.info(message, data);
     }
   }
 

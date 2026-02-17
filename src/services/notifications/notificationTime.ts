@@ -39,12 +39,14 @@
  */
 export const NOTIFICATION_TIMING_DEBUG = false;
 
+import { logger } from '@utils/logger';
+
 /**
  * Log timing debug information (only in dev mode with flag enabled)
  */
 function debugLog(message: string, data?: Record<string, unknown>): void {
-  if (__DEV__ && NOTIFICATION_TIMING_DEBUG) {
-    console.log(`[NotificationTime] ${message}`, data ? JSON.stringify(data, null, 2) : '');
+  if (NOTIFICATION_TIMING_DEBUG) {
+    logger.debug(`[NotificationTime] ${message}`, data);
   }
 }
 
@@ -260,7 +262,7 @@ export function buildDoseDatesForWindow(
     if (components) {
       validTimes.push(components);
     } else {
-      console.warn('[NotificationTime] Skipping invalid time:', time);
+      logger.warn('[NotificationTime] Skipping invalid time', { time: String(time) });
     }
   }
   
@@ -392,27 +394,23 @@ export function logSchedulingDebug(
   if (!__DEV__ || !NOTIFICATION_TIMING_DEBUG) return;
   
   const now = new Date();
-  console.log('='.repeat(60));
-  console.log('[NotificationTime] SCHEDULING DEBUG');
-  console.log('='.repeat(60));
-  console.log(`Medication: ${medicationName}`);
-  console.log(`Current time: ${now.toLocaleTimeString()} (${now.toISOString()})`);
-  console.log(`Device timezone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`);
-  console.log('');
-  console.log('Dose Time:');
-  console.log(`  Local: ${doseTime.toLocaleString()}`);
-  console.log(`  UTC:   ${doseTime.toISOString()}`);
-  console.log(`  ms:    ${doseTime.getTime()}`);
-  console.log(`  sec:   ${doseTime.getSeconds()} (should be 0)`);
-  console.log(`  ms:    ${doseTime.getMilliseconds()} (should be 0)`);
-  console.log('');
-  console.log(`Offset: ${offsetMinutes} minutes`);
-  console.log('');
-  console.log('Trigger Time:');
-  console.log(`  Local: ${triggerTime.toLocaleString()}`);
-  console.log(`  UTC:   ${triggerTime.toISOString()}`);
-  console.log(`  ms:    ${triggerTime.getTime()}`);
-  console.log('');
-  console.log(`Time until trigger: ${Math.round((triggerTime.getTime() - now.getTime()) / 1000 / 60)} minutes`);
-  console.log('='.repeat(60));
+  logger.debug('[NotificationTime] SCHEDULING DEBUG', {
+    medication: medicationName,
+    currentTime: now.toLocaleTimeString(),
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    doseTime: {
+      local: doseTime.toLocaleString(),
+      utc: doseTime.toISOString(),
+      ms: doseTime.getTime(),
+      secShouldBeZero: doseTime.getSeconds(),
+      msShouldBeZero: doseTime.getMilliseconds(),
+    },
+    offsetMinutes,
+    triggerTime: {
+      local: triggerTime.toLocaleString(),
+      utc: triggerTime.toISOString(),
+      ms: triggerTime.getTime(),
+    },
+    minutesUntilTrigger: Math.round((triggerTime.getTime() - now.getTime()) / 1000 / 60),
+  });
 }

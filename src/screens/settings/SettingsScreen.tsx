@@ -31,6 +31,7 @@ import {
 } from '@services/AccountDeletionService';
 import { setLlmOptIn, isLlmOptedIn } from '@components/LlmConsentModal';
 import { useTheme } from '../../context/ThemeContext';
+import { logger } from '@utils/logger';
 
 const PROFILE_PHOTO_KEY = '@profile_photo_';
 
@@ -80,7 +81,7 @@ const SettingsScreen: React.FC = () => {
           }
         }
       } catch (error) {
-        console.error('Error loading profile:', error);
+        logger.error('Error loading profile', error);
       } finally {
         setProfileLoading(false);
       }
@@ -155,7 +156,7 @@ const SettingsScreen: React.FC = () => {
         }
       }
     } catch (error) {
-      console.error('Error picking image:', error);
+      logger.error('Error picking image', error);
       Alert.alert('Error', 'Failed to select photo. Please try again.');
     }
   };
@@ -283,7 +284,7 @@ const SettingsScreen: React.FC = () => {
           })
         );
       } catch (error) {
-        console.error('Error signing out:', error);
+        logger.error('Error signing out', error);
         if (Platform.OS === 'web') {
           window.alert('Failed to sign out. Please try again.');
         } else {

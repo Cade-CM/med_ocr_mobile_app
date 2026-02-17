@@ -16,6 +16,7 @@ import {SchedulingService} from '@services/SchedulingService';
 import {MaterialIcons as Icon} from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useFocusEffect } from '@react-navigation/native';
+import { logger } from '@utils/logger';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MedicationDetails'>;
 
@@ -43,7 +44,7 @@ const MedicationDetailsScreen: React.FC<Props> = ({route, navigation}) => {
             setMedication(fresh);
           }
         } catch (error) {
-          console.error('Error refreshing medication:', error);
+          logger.error('Error refreshing medication', error);
         }
       };
       refreshMedication();
@@ -98,14 +99,14 @@ const MedicationDetailsScreen: React.FC<Props> = ({route, navigation}) => {
               const identifier = raw.medication_key || medication.medication_key || backendId;
               // For local storage deletion: always use string id
               const localId = String(medication.id);
-              console.log('Deleting medication — backend identifier:', identifier, '| local id:', localId);
+              logger.debug('Deleting medication', { identifier, localId });
               // Cancel notifications for this medication
               await NotificationService.cancelNotifications(localId);
               await deleteMedication(identifier);
               await StorageService.deleteMedication(localId);
               navigation.goBack();
             } catch (error) {
-              console.error('Error deleting medication:', error);
+              logger.error('Error deleting medication', error);
               Alert.alert('Delete Error', 'Failed to delete medication.');
             }
           },

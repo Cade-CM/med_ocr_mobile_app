@@ -21,6 +21,7 @@ import * as WebBrowser from 'expo-web-browser';
 import * as AuthSession from 'expo-auth-session';
 import { makeRedirectUri } from 'expo-auth-session';
 import { Platform } from 'react-native';
+import { logger } from '@utils/logger';
 
 // Required for web browser auth session
 WebBrowser.maybeCompleteAuthSession();
@@ -52,11 +53,11 @@ export interface OAuthResult {
  */
 export async function signInWithOAuth(provider: OAuthProvider): Promise<OAuthResult> {
   try {
-    console.log(`🔐 Starting ${provider} OAuth...`);
+    logger.debug(`🔐 Starting ${provider} OAuth...`);
 
     // On web, use direct Supabase OAuth (redirects the page)
     if (Platform.OS === 'web') {
-      console.log(`🌐 Using web OAuth flow for ${provider}`);
+      logger.debug(`🌐 Using web OAuth flow for ${provider}`);
       
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
@@ -66,7 +67,7 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<OAuthRes
       });
 
       if (error) {
-        console.error(`❌ ${provider} OAuth error:`, error);
+        logger.error(`❌ ${provider} OAuth error:`, error);
         return { success: false, error: error.message };
       }
 
@@ -77,7 +78,7 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<OAuthRes
 
     // Native flow (iOS/Android) uses WebBrowser
     const redirectUri = getRedirectUri();
-    console.log(`📱 Using native OAuth with redirect:`, redirectUri);
+    logger.debug(`📱 Using native OAuth with redirect:`, redirectUri);
 
     // Start OAuth flow with Supabase
     const { data, error } = await supabase.auth.signInWithOAuth({
@@ -93,7 +94,7 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<OAuthRes
     });
 
     if (error) {
-      console.error(`❌ ${provider} OAuth error:`, error);
+      logger.error(`❌ ${provider} OAuth error:`, error);
       return { success: false, error: error.message };
     }
 
@@ -112,7 +113,7 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<OAuthRes
     );
 
     if (result.type !== 'success') {
-      console.log(`⚠️ ${provider} OAuth cancelled or failed:`, result.type);
+      logger.warn(`⚠️ ${provider} OAuth cancelled or failed:`, result.type);
       return { 
         success: false, 
         error: result.type === 'cancel' ? 'Sign-in cancelled' : 'Sign-in failed' 
@@ -138,12 +139,12 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<OAuthRes
       });
 
       if (sessionError) {
-        console.error('❌ Error setting session:', sessionError);
+        logger.error('❌ Error setting session:', sessionError);
         return { success: false, error: sessionError.message };
       }
 
       if (sessionData.user) {
-        console.log(`✅ ${provider} OAuth successful:`, sessionData.user.id);
+        logger.debug(`✅ ${provider} OAuth successful:`, sessionData.user.id);
         return {
           success: true,
           user: {
@@ -171,7 +172,7 @@ export async function signInWithOAuth(provider: OAuthProvider): Promise<OAuthRes
 
     return { success: false, error: 'Failed to complete sign-in' };
   } catch (error: any) {
-    console.error(`❌ ${provider} OAuth exception:`, error);
+    logger.error(`❌ ${provider} OAuth exception:`, error);
     return { success: false, error: error.message || 'An unexpected error occurred' };
   }
 }
@@ -206,7 +207,7 @@ function extractParamsFromUrl(url: string): Record<string, string> {
       });
     }
   } catch (e) {
-    console.warn('Error parsing OAuth URL:', e);
+    logger.warn('Error parsing OAuth URL:', e);
   }
   
   return params;

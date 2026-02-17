@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Medication, AdherenceRecord, UserPreferences, PatientStats} from '@types';
 import * as BackendService from './BackendService';
 import { getCurrentUserKey } from './AuthService';
+import { logger } from '@utils/logger';
 
 /**
  * Storage Service - Handles local data persistence with AsyncStorage
@@ -131,7 +132,7 @@ export class StorageService {
       try {
         await BackendService.updateUserProfile(backendPayload);
       } catch (err) {
-        console.error('Backend profile update failed:', err);
+        logger.error('Backend profile update failed:', err);
       }
 
       // Update local AsyncStorage for offline support
@@ -144,9 +145,9 @@ export class StorageService {
         updatedAt: new Date().toISOString(),
       };
       await AsyncStorage.setItem(profileKey, JSON.stringify(updatedProfile));
-      console.log(`✅ Updated profile for user_key: ${user_key}`);
+      logger.debug(`✅ Updated profile for user_key: ${user_key}`);
     } catch (error) {
-      console.error('Error updating user profile:', error);
+      logger.error('Error updating user profile:', error);
       throw error;
     }
   }
@@ -202,7 +203,7 @@ export class StorageService {
         JSON.stringify(medications),
       );
     } catch (error) {
-      console.error('Error saving medication:', error);
+      logger.error('Error saving medication:', error);
       throw error;
     }
   }
@@ -219,7 +220,7 @@ export class StorageService {
       } else {
         // If not found, add as new medication
         medications.push(medication);
-        console.warn('Medication not found locally, adding as new:', medication);
+        logger.warn('Medication not found locally, adding as new:', medication);
       }
       const key = await this.getUserKey(this.KEYS.MEDICATIONS);
       await AsyncStorage.setItem(
@@ -227,7 +228,7 @@ export class StorageService {
         JSON.stringify(medications),
       );
     } catch (error) {
-      console.error('Error updating medication:', error);
+      logger.error('Error updating medication:', error);
       throw error;
     }
   }
@@ -261,7 +262,7 @@ export class StorageService {
         reminderDays: Array.isArray(med.reminderDays) ? med.reminderDays : undefined,
       }));
     } catch (error) {
-      console.error('Error getting medications:', error);
+      logger.error('Error getting medications:', error);
       return [];
     }
   }
@@ -280,7 +281,7 @@ export class StorageService {
         JSON.stringify(filtered),
       );
     } catch (error) {
-      console.error('Error deleting medication:', error);
+      logger.error('Error deleting medication:', error);
       throw error;
     }
   }
@@ -305,7 +306,7 @@ export class StorageService {
         JSON.stringify(records),
       );
     } catch (error) {
-      console.error('Error saving adherence record:', error);
+      logger.error('Error saving adherence record:', error);
       throw error;
     }
   }
@@ -326,7 +327,7 @@ export class StorageService {
         takenTime: rec.takenTime ? new Date(rec.takenTime) : undefined,
       }));
     } catch (error) {
-      console.error('Error getting adherence records:', error);
+      logger.error('Error getting adherence records:', error);
       return [];
     }
   }
@@ -353,7 +354,7 @@ export class StorageService {
         JSON.stringify(preferences),
       );
     } catch (error) {
-      console.error('Error saving user preferences:', error);
+      logger.error('Error saving user preferences:', error);
       throw error;
     }
   }
@@ -367,7 +368,7 @@ export class StorageService {
       const data = await AsyncStorage.getItem(key);
       return data ? JSON.parse(data) : null;
     } catch (error) {
-      console.error('Error getting user preferences:', error);
+      logger.error('Error getting user preferences:', error);
       return null;
     }
   }
@@ -449,9 +450,9 @@ export class StorageService {
         await this.getUserKey(this.KEYS.USER_PREFERENCES),
       ];
       await AsyncStorage.multiRemove(userKeys);
-      console.log(`✅ Cleared all data for user ID: ${userId}`);
+      logger.debug(`✅ Cleared all data for user ID: ${userId}`);
     } catch (error) {
-      console.error('Error clearing data:', error);
+      logger.error('Error clearing data:', error);
       throw error;
     }
   }
@@ -462,27 +463,27 @@ export class StorageService {
    */
   static async clearAllUsersAndData(): Promise<void> {
     try {
-      console.log('🗑️  Starting complete data wipe...');
-      
+      logger.debug('🗑️  Starting complete data wipe...');
+
       // Get all keys
       const allKeys = await AsyncStorage.getAllKeys();
-      console.log(`Found ${Array.isArray(allKeys) ? allKeys.length : 0} storage keys`);
-      
+      logger.debug(`Found ${Array.isArray(allKeys) ? allKeys.length : 0} storage keys`);
+
       // Remove everything
       await AsyncStorage.multiRemove(allKeys);
-      
-      console.log('✅ All users, accounts, and data cleared successfully!');
-      console.log(`   - Deleted ${Array.isArray(allKeys) ? allKeys.length : 0} storage keys`);
-      
+
+      logger.debug('✅ All users, accounts, and data cleared successfully!');
+      logger.debug(`   - Deleted ${Array.isArray(allKeys) ? allKeys.length : 0} storage keys`);
+
       // Verify
       const remainingKeys = await AsyncStorage.getAllKeys();
       if (Array.isArray(remainingKeys) && remainingKeys.length > 0) {
-        console.warn(`⚠️  Warning: ${Array.isArray(remainingKeys) ? remainingKeys.length : 0} keys still remain:`, remainingKeys);
+        logger.warn(`⚠️  Warning: ${Array.isArray(remainingKeys) ? remainingKeys.length : 0} keys still remain:`, remainingKeys);
       } else {
-        console.log('✓ Storage is completely clean');
+        logger.debug('✓ Storage is completely clean');
       }
     } catch (error) {
-      console.error('Error clearing all users and data:', error);
+      logger.error('Error clearing all users and data:', error);
       throw error;
     }
   }
@@ -516,12 +517,12 @@ export class StorageService {
           this.KEYS.PATIENT_NAMES,
           JSON.stringify(names),
         );
-        console.log(`💾 Saved patient name to local database: ${normalizedFirst} ${normalizedLast} (ID: ${uniqueId})`);
+        logger.debug(`💾 Saved patient name to local database: ${normalizedFirst} ${normalizedLast} (ID: ${uniqueId})`);
       } else {
-        console.log(`ℹ️ Patient name already in local database: ${normalizedFirst} ${normalizedLast}`);
+        logger.debug(`ℹ️ Patient name already in local database: ${normalizedFirst} ${normalizedLast}`);
       }
     } catch (error) {
-      console.error('Error saving patient name:', error);
+      logger.error('Error saving patient name:', error);
     }
   }
 
@@ -533,7 +534,7 @@ export class StorageService {
       const data = await AsyncStorage.getItem(this.KEYS.PATIENT_NAMES);
       return data ? JSON.parse(data) : [];
     } catch (error) {
-      console.error('Error getting patient names:', error);
+      logger.error('Error getting patient names:', error);
       return [];
     }
   }
@@ -549,7 +550,7 @@ export class StorageService {
         n.lastName.toUpperCase() === lastName.toUpperCase()
       );
     } catch (error) {
-      console.error('Error checking patient name:', error);
+      logger.error('Error checking patient name:', error);
       return false;
     }
   }
@@ -565,7 +566,7 @@ export class StorageService {
       const data = await AsyncStorage.getItem(profileKey);
       return data ? JSON.parse(data) : null;
     } catch (error) {
-      console.error('Error getting user profile:', error);
+      logger.error('Error getting user profile:', error);
       return null;
     }
   }

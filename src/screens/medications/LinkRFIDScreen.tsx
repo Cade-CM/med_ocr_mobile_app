@@ -12,6 +12,7 @@ import {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {RootStackParamList} from '@types';
 import {NFCService} from '@services/NFCService';
 import {StorageService} from '@services/StorageService';
+import * as BackendService from '@services/BackendService';
 import {MaterialIcons as Icon} from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useAppData } from '../../context/AppDataContext';
@@ -119,8 +120,8 @@ const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
               // Update local state
               setRfidTagId('');
               setRequiresRFIDConfirmation(false);
-              
-              // Save immediately
+
+              // Save immediately to local storage
               const updatedMedication = {
                 ...medication,
                 id: String(medication.id),
@@ -129,6 +130,16 @@ const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
                 ...(medication.medication_key ? { medication_key: medication.medication_key } : {}),
               };
               await StorageService.updateMedication(updatedMedication);
+
+              // Sync RFID removal to Supabase
+              const numericId = Number(medication.id);
+              await BackendService.updateMedication({
+                ...(medication.medication_key ? { medication_key: medication.medication_key } : {}),
+                ...(!isNaN(numericId) ? { id: numericId } : {}),
+                rfid_tag_id: null,
+                requires_rfid_confirmation: false,
+              });
+
               await refreshMedications();
               
               Alert.alert('Success', 'RFID tag has been unlinked from this medication.');
@@ -153,7 +164,19 @@ const LinkRFIDScreen: React.FC<Props> = ({route, navigation}) => {
     };
 
     try {
+      // Save to local storage (fast, works offline)
       await StorageService.updateMedication(updatedMedication);
+
+      // Sync RFID fields to Supabase so they survive app reinstall
+      // and appear immediately after refreshMedications() without merging
+      const numericId = Number(medication.id);
+      await BackendService.updateMedication({
+        ...(medication.medication_key ? { medication_key: medication.medication_key } : {}),
+        ...(!isNaN(numericId) ? { id: numericId } : {}),
+        rfid_tag_id: rfidTagId || null,
+        requires_rfid_confirmation: requiresRFIDConfirmation,
+      });
+
       await refreshMedications();
       Alert.alert(
         'Success',

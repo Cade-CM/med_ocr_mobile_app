@@ -198,7 +198,7 @@ export type RootStackParamList = {
   };
   Home: undefined;
   HomeTab: undefined;
-  DashboardTab: undefined;
+  PetTab: undefined;
   SettingsTab: undefined;
   LabelCapture: undefined;
   LiveScanner: undefined;
@@ -221,6 +221,10 @@ export type RootStackParamList = {
   };
   ScheduleCalendar: undefined;
   ScheduleSettings: undefined;
+  PetHome: undefined;
+  PetSetup: undefined;
+  GroupManagement: undefined;
+  GroupPetField: { groupId?: string } | undefined;
   MedicationConfirmation: {
     medicationId: string;
     scheduledTime: Date;
@@ -234,6 +238,7 @@ export type RootStackParamList = {
   SettingsDetail: undefined;
   ChangePasswordScreen: undefined;
   AsyncStorageDebugScreen: undefined;
+  TileDevScreen: undefined;
   ThemeSettings: undefined;
   ProfileTab: undefined;
 };

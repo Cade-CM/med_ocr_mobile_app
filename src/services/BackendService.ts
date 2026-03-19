@@ -92,6 +92,8 @@ export interface MedicationCreate {
   refills_text?: string;
   medication_key?: string;
   id?: number | string;
+  rfid_tag_id?: string | null;
+  requires_rfid_confirmation?: boolean | null;
 }
 
 export interface BackendMedication {
@@ -697,6 +699,14 @@ export async function updateMedication(payload: MedicationCreate & { id?: number
     refills_text: payload.refills_text,
     updated_at: new Date().toISOString(),
   };
+
+  // Include RFID fields only when explicitly provided (undefined = unchanged)
+  if (payload.rfid_tag_id !== undefined) {
+    updateData.rfid_tag_id = payload.rfid_tag_id;
+  }
+  if (payload.requires_rfid_confirmation !== undefined) {
+    updateData.requires_rfid_confirmation = payload.requires_rfid_confirmation;
+  }
 
   // Update by id or medication_key
   let query = supabase.from('medications').update(updateData);

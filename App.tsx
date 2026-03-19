@@ -40,8 +40,11 @@ import ScheduleCalendarScreen from './src/screens/schedule/ScheduleCalendarScree
 import ScheduleSettingsScreen from './src/screens/schedule/ScheduleSettingsScreen';
 
 // Screens - Dashboard
-import DashboardScreen from './src/screens/dashboard/DashboardScreen';
 import AdherenceHistoryScreen from './src/screens/dashboard/AdherenceHistoryScreen';
+import PetHomeScreen from './src/screens/pet/PetHomeScreen';
+import PetSetupScreen from './src/screens/pet/PetSetupScreen';
+import GroupManagementScreen from './src/screens/pet/GroupManagementScreen';
+import GroupPetFieldScreen from './src/screens/pet/GroupPetFieldScreen';
 
 // Screens - Settings/Profile
 import MyProfileScreen from './src/screens/settings/MyProfileScreen';
@@ -52,6 +55,7 @@ import ThemeSettingsScreen from './src/screens/settings/ThemeSettingsScreen';
 
 // Screens - Debug
 import AsyncStorageDebugScreen from './src/screens/debug/AsyncStorageDebugScreen';
+import TileDevScreen from './src/screens/debug/TileDevScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -59,7 +63,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 type TabParamList = {
   HomeTab: undefined;
   ScheduleCalendar: undefined;
-  DashboardTab: undefined;
+  PetTab: undefined;
   ProfileTab: undefined;
 };
 const Tab = createMaterialTopTabNavigator<TabParamList>();
@@ -125,12 +129,12 @@ function MainTabs() {
           }}
         />
         <Tab.Screen
-          name="DashboardTab"
-          component={DashboardScreen}
+          name="PetTab"
+          component={PetHomeScreen}
           options={{
-            title: 'Dashboard',
+            title: 'Pet',
             tabBarIcon: ({ color }) => (
-              <MaterialIcons name="dashboard" size={24} color={color} />
+              <MaterialIcons name="pets" size={24} color={color} />
             ),
           }}
         />
@@ -274,6 +278,38 @@ function ThemedStackNavigator({ initialRouteName }: { initialRouteName: string }
         }}
       />
       <Stack.Screen
+        name="PetHome"
+        component={PetHomeScreen}
+        options={{
+          title: 'My Pet',
+          ...themedHeaderOptions,
+        }}
+      />
+      <Stack.Screen
+        name="PetSetup"
+        component={PetSetupScreen}
+        options={{
+          title: 'Pet Setup',
+          ...themedHeaderOptions,
+        }}
+      />
+      <Stack.Screen
+        name="GroupManagement"
+        component={GroupManagementScreen}
+        options={{
+          title: 'Groups',
+          ...themedHeaderOptions,
+        }}
+      />
+      <Stack.Screen
+        name="GroupPetField"
+        component={GroupPetFieldScreen}
+        options={{
+          title: 'Group Pet Field',
+          ...themedHeaderOptions,
+        }}
+      />
+      <Stack.Screen
         name="EditProfileScreen"
         component={EditProfileScreen}
         options={{
@@ -299,6 +335,14 @@ function ThemedStackNavigator({ initialRouteName }: { initialRouteName: string }
         component={AsyncStorageDebugScreen}
         options={{
           title: 'AsyncStorage Debug',
+          ...themedHeaderOptions,
+        }}
+      />
+      <Stack.Screen
+        name="TileDevScreen"
+        component={TileDevScreen}
+        options={{
+          title: 'Tile Atlas Dev',
           ...themedHeaderOptions,
         }}
       />

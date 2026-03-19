@@ -11,7 +11,11 @@ export class OCRService {
    */
   static async parseMedicationLabel(ocrText: string): Promise<ParsedMedicationData> {
     let lines = ocrText.split('\n').map(line => line.trim()).filter(line => line.length > 0);
-    
+
+    // Pre-process: join words split across lines by curvature-induced hyphens
+    // e.g. "AMOX-" + "ICILLIN" → "AMOXICILLIN"
+    lines = this.joinHyphenatedLines(lines);
+
     // STEP 1: Find the patient name line and restructure lines array
     const patientLineIndex = await this.findPatientNameLine(lines);
     
@@ -356,28 +360,41 @@ export class OCRService {
    * LINE-BASED: Checks Line 1 only (Drug Name + Strength)
    */
   private static extractStrength(lines: string[]): string | undefined {
-    // Line 1 = Drug Name + Strength
-    if (lines.length < 2) return undefined;
-
-    const line = lines[1];
-    logger.debug('🔍 Extracting strength from Line 1:', line);
-    
-    // Look for strength with explicit units: 100MG, 500MCG, 2.5ML
     const strengthPattern = /(\d+(?:\.\d+)?)\s*(MG|MCG|G|ML|UNITS?)\b/i;
-    const match = line.match(strengthPattern);
-    
-    if (match && match[1] && match[2]) {
-      const strength = match[1] + match[2].toUpperCase();
-      const num = parseInt(match[1]);
-      
-      // Reasonable strength range
-      if (num >= 1 && num <= 10000) {
-        logger.debug('✓ Found strength:', strength);
-        return strength;
+
+    const tryLine = (line: string): string | undefined => {
+      const match = line.match(strengthPattern);
+      if (match && match[1] && match[2]) {
+        const num = parseInt(match[1], 10);
+        if (num >= 1 && num <= 10000) {
+          return match[1] + match[2].toUpperCase();
+        }
+      }
+      return undefined;
+    };
+
+    // Primary: Line 1 (Drug Name + Strength on standard labels)
+    if (lines.length >= 2) {
+      logger.debug('🔍 Extracting strength from Line 1:', lines[1]);
+      const primary = tryLine(lines[1]);
+      if (primary) {
+        logger.debug('✓ Found strength:', primary);
+        return primary;
       }
     }
 
-    logger.debug('⚠️ No strength found on Line 1');
+    // Fallback: scan all lines (handles accumulated curved-bottle text where
+    // lines may not be in standard order)
+    for (let i = 0; i < Math.min(lines.length, 20); i++) {
+      if (i === 1) continue; // already checked
+      const result = tryLine(lines[i]);
+      if (result) {
+        logger.debug('✓ Found strength (fallback scan, line ' + i + '):', result);
+        return result;
+      }
+    }
+
+    logger.debug('⚠️ No strength found');
     return undefined;
   }
 
@@ -818,12 +835,12 @@ export class OCRService {
    * LINE-BASED: Checks Line 5
    */
   private static extractRxNumber(lines: string[]): string | undefined {
-    // Line 6-8 = RX Number (position may vary after restructuring)
-    if (lines.length < 7) return undefined;
-
-    // Check lines 6-8 for RX number
-    const searchLines = lines.slice(6, 9);
-    logger.debug('🔍 Searching Lines 6-8 for RX number:', searchLines);
+    // Primary window: Lines 6-8 (standard label position)
+    // Fallback: all lines (curved-bottle scans may reorder lines)
+    const primaryLines = lines.slice(6, 9);
+    const fallbackLines = lines.length < 7 ? lines : lines.filter((_, i) => i < 6 || i >= 9);
+    const searchLines = [...primaryLines, ...fallbackLines];
+    logger.debug('🔍 Searching for RX number (primary lines 6-8, then full scan)');
     
     for (const line of searchLines) {
       // Clean line - remove leading/trailing non-alphanumeric
@@ -1320,7 +1337,7 @@ export class OCRService {
    */
   static parseDurationToDays(duration: string): number | undefined {
     const lower = duration.toLowerCase();
-    
+
     const dayMatch = lower.match(/(\d+)\s*days?/);
     if (dayMatch) {
       return parseInt(dayMatch[1], 10);
@@ -1337,5 +1354,27 @@ export class OCRService {
     }
 
     return undefined;
+  }
+
+  /**
+   * Join words that curvature split across lines via hyphens.
+   * "AMOX-" + "ICILLIN" → "AMOXICILLIN"
+   * Also handles short orphan fragments (≤3 chars) that are clearly continuations.
+   */
+  private static joinHyphenatedLines(lines: string[]): string[] {
+    const result: string[] = [];
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (line.endsWith('-') && i < lines.length - 1) {
+        const next = lines[i + 1];
+        if (/^[A-Za-z]/.test(next) && next.length > 2) {
+          result.push(line.slice(0, -1) + next);
+          i++; // consume continuation
+          continue;
+        }
+      }
+      result.push(line);
+    }
+    return result;
   }
 }

@@ -98,7 +98,7 @@ const HomeScreen: React.FC = () => {
   }, [refreshMedications]);
 
   const handleAddMedication = useCallback(() => {
-    navigation.navigate('LabelCapture');
+    navigation.navigate('LiveScanner');
   }, [navigation]);
 
   const handleMedicationPress = useCallback((medication: any) => {

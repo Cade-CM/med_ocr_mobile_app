@@ -24,3 +24,5 @@ export type { LoadingOverlayProps } from './LoadingOverlay';
 
 export { SectionHeader } from './SectionHeader';
 export type { SectionHeaderProps } from './SectionHeader';
+
+export { PetSprite, AnimatedPet, InteractionMenu } from './pet';

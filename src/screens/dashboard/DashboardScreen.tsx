@@ -6,17 +6,21 @@ import {
   ScrollView,
   RefreshControl,
   Dimensions,
+  TouchableOpacity,
 } from 'react-native';
-import {useFocusEffect} from '@react-navigation/native';
-import {PatientStats} from '@types';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
+import {NativeStackNavigationProp} from '@react-navigation/native-stack';
+import {PatientStats, RootStackParamList} from '@types';
 import {StorageService} from '@services/StorageService';
 import {MaterialIcons as Icon} from '@expo/vector-icons';
 import { useTheme } from '../../context/ThemeContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const {width} = Dimensions.get('window');
+type NavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 const DashboardScreen: React.FC = () => {
+  const navigation = useNavigation<NavigationProp>();
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const [stats, setStats] = useState<PatientStats>({
@@ -84,6 +88,13 @@ const DashboardScreen: React.FC = () => {
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
             Track your medication adherence journey
           </Text>
+          <TouchableOpacity
+            style={[styles.petBtn, { backgroundColor: colors.primary }]}
+            onPress={() => navigation.navigate('PetHome')}
+          >
+            <Icon name="pets" size={20} color="#FFFFFF" />
+            <Text style={styles.petBtnText}>Open Pet Companion</Text>
+          </TouchableOpacity>
 
           {/* Adherence Circle */}
           <View style={styles.adherenceCircleContainer}>
@@ -202,7 +213,22 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 15,
     color: '#666',
-    marginBottom: 28,
+    marginBottom: 12,
+  },
+  petBtn: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginBottom: 16,
+  },
+  petBtnText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13,
   },
   adherenceCircleContainer: {
     alignItems: 'center',

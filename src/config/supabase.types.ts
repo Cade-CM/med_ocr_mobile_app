@@ -35,6 +35,69 @@ export type Database = {
         }
         Relationships: []
       }
+      audit_log: {
+        Row: {
+          action: string
+          created_at: string
+          id: number
+          ip_address: unknown
+          new_values: Json | null
+          old_values: Json | null
+          record_id: number
+          table_name: string
+          user_agent: string | null
+          user_key: string
+        }
+        Insert: {
+          action: string
+          created_at?: string
+          id?: number
+          ip_address?: unknown
+          new_values?: Json | null
+          old_values?: Json | null
+          record_id: number
+          table_name: string
+          user_agent?: string | null
+          user_key: string
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          id?: number
+          ip_address?: unknown
+          new_values?: Json | null
+          old_values?: Json | null
+          record_id?: number
+          table_name?: string
+          user_agent?: string | null
+          user_key?: string
+        }
+        Relationships: []
+      }
+      doctors: {
+        Row: {
+          created_at: string | null
+          display_name: string | null
+          email: string | null
+          id: number
+          user_key: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          display_name?: string | null
+          email?: string | null
+          id?: number
+          user_key?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          display_name?: string | null
+          email?: string | null
+          id?: number
+          user_key?: string | null
+        }
+        Relationships: []
+      }
       med_events: {
         Row: {
           created_at: string | null
@@ -68,6 +131,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "med_events_medication_id_fk"
+            columns: ["medication_id"]
+            isOneToOne: false
+            referencedRelation: "medications"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "med_events_medication_id_fkey"
             columns: ["medication_id"]
             isOneToOne: false
@@ -85,12 +155,15 @@ export type Database = {
       }
       medications: {
         Row: {
+          added_by_role: string | null
+          added_by_user_key: string | null
           created_at: string | null
           drug_name: string | null
           frequency_text: string | null
           id: number
           instruction: string | null
           is_active: boolean | null
+          label_name: string | null
           medication_key: string | null
           qty_text: string | null
           refills_text: string | null
@@ -100,12 +173,15 @@ export type Database = {
           user_key: string
         }
         Insert: {
+          added_by_role?: string | null
+          added_by_user_key?: string | null
           created_at?: string | null
           drug_name?: string | null
           frequency_text?: string | null
           id?: number
           instruction?: string | null
           is_active?: boolean | null
+          label_name?: string | null
           medication_key?: string | null
           qty_text?: string | null
           refills_text?: string | null
@@ -115,12 +191,15 @@ export type Database = {
           user_key: string
         }
         Update: {
+          added_by_role?: string | null
+          added_by_user_key?: string | null
           created_at?: string | null
           drug_name?: string | null
           frequency_text?: string | null
           id?: number
           instruction?: string | null
           is_active?: boolean | null
+          label_name?: string | null
           medication_key?: string | null
           qty_text?: string | null
           refills_text?: string | null
@@ -141,29 +220,35 @@ export type Database = {
       }
       user_profiles: {
         Row: {
-          age: number | null
+          avatar_url: string | null
+          birth_date: string | null
           created_at: string | null
           gender: string | null
           id: number
           nickname: string | null
+          phone_number: string | null
           updated_at: string | null
           user_key: string
         }
         Insert: {
-          age?: number | null
+          avatar_url?: string | null
+          birth_date?: string | null
           created_at?: string | null
           gender?: string | null
           id?: number
           nickname?: string | null
+          phone_number?: string | null
           updated_at?: string | null
           user_key: string
         }
         Update: {
-          age?: number | null
+          avatar_url?: string | null
+          birth_date?: string | null
           created_at?: string | null
           gender?: string | null
           id?: number
           nickname?: string | null
+          phone_number?: string | null
           updated_at?: string | null
           user_key?: string
         }
@@ -214,36 +299,79 @@ export type Database = {
       }
       users: {
         Row: {
+          account_status: string
+          approved_at: string | null
+          approved_by_user_key: string | null
+          assigned_doctor_user_key: string | null
           created_at: string | null
           display_name: string | null
           email: string | null
           first_name: string | null
           id: number
           last_name: string | null
+          preferred_doctor_user_key: string | null
+          role: string
           updated_at: string | null
           user_key: string
+          username: string | null
         }
         Insert: {
+          account_status?: string
+          approved_at?: string | null
+          approved_by_user_key?: string | null
+          assigned_doctor_user_key?: string | null
           created_at?: string | null
           display_name?: string | null
           email?: string | null
           first_name?: string | null
           id?: number
           last_name?: string | null
+          preferred_doctor_user_key?: string | null
+          role?: string
           updated_at?: string | null
           user_key: string
+          username?: string | null
         }
         Update: {
+          account_status?: string
+          approved_at?: string | null
+          approved_by_user_key?: string | null
+          assigned_doctor_user_key?: string | null
           created_at?: string | null
           display_name?: string | null
           email?: string | null
           first_name?: string | null
           id?: number
           last_name?: string | null
+          preferred_doctor_user_key?: string | null
+          role?: string
           updated_at?: string | null
           user_key?: string
+          username?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "users_approved_by_user_key_fkey"
+            columns: ["approved_by_user_key"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["user_key"]
+          },
+          {
+            foreignKeyName: "users_assigned_doctor_user_key_fkey"
+            columns: ["assigned_doctor_user_key"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["user_key"]
+          },
+          {
+            foreignKeyName: "users_preferred_doctor_user_key_fkey"
+            columns: ["preferred_doctor_user_key"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["user_key"]
+          },
+        ]
       }
     }
     Views: {
@@ -253,7 +381,21 @@ export type Database = {
       [_ in never]: never
     }
     Enums: {
-      [_ in never]: never
+      event_source:
+        | "manual"
+        | "rfid"
+        | "notification"
+        | "schedule"
+        | "nfc"
+        | "app"
+      med_event_type:
+        | "taken"
+        | "missed"
+        | "skipped"
+        | "reminder"
+        | "refill"
+        | "created"
+        | "updated"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -380,6 +522,24 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      event_source: [
+        "manual",
+        "rfid",
+        "notification",
+        "schedule",
+        "nfc",
+        "app",
+      ],
+      med_event_type: [
+        "taken",
+        "missed",
+        "skipped",
+        "reminder",
+        "refill",
+        "created",
+        "updated",
+      ],
+    },
   },
 } as const

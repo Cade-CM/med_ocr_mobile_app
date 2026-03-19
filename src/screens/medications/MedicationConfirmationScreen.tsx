@@ -35,6 +35,8 @@ function mapBackendMedication(med: any): Medication {
 import { logMedEvent } from '@services/BackendService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NFCService } from '@services/NFCService';
+import { PetHealthService } from '@services/PetHealthService';
+import { getCurrentUserKey } from '@services/AuthService';
 
 /**
  * Compare two NFC tag IDs with normalization
@@ -59,6 +61,10 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
   const [nfcSupported, setNfcSupported] = useState(true);
   const [rfidScanAttempts, setRfidScanAttempts] = useState(0);
   const [showConfirmationSuccess, setShowConfirmationSuccess] = useState(false);
+  /** Overlay for non-RFID medications — auto-shown when medication loads */
+  const [showTapConfirmOverlay, setShowTapConfirmOverlay] = useState(false);
+  /** Success state shown inside the tap-confirm overlay after manual confirm */
+  const [showManualSuccess, setShowManualSuccess] = useState(false);
   
   // Store all medications for lookup when wrong tag is scanned
   const [allMedications, setAllMedications] = useState<Medication[]>([]);
@@ -92,25 +98,34 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
   // Auto-start RFID scan IMMEDIATELY when screen opens if RFID is required (from route params)
   const [hasAutoStarted, setHasAutoStarted] = useState(false);
   
-  // Track if we should auto-start based on route params
-  const shouldAutoStartRFID = Boolean(routeRequiresRFID && routeRfidTagId && nfcSupported);
-  
+  // Determine if RFID scan should auto-start.
+  // Check BOTH route params (available immediately) AND loaded medication data
+  // (available after loadData resolves). This ensures the overlay appears even when
+  // the caller didn't forward RFID params in the route — e.g. when navigating from
+  // MedicationDetails or HomeScreen which only pass medicationId + scheduledTime.
+  const shouldAutoStartRFID = Boolean(
+    (routeRequiresRFID && routeRfidTagId && nfcSupported) ||
+    (medication?.requiresRFIDConfirmation && medication?.rfidTagId && nfcSupported)
+  );
+
   useEffect(() => {
     if (__DEV__) {
       logger.debug('[MedConfirm] RFID auto-start check:', {
         routeRequiresRFID,
         routeRfidTagId: routeRfidTagId?.substring(0, 8),
+        medRequiresRFID: medication?.requiresRFIDConfirmation,
+        medRfidTagId: medication?.rfidTagId?.substring(0, 8),
         nfcSupported,
         shouldAutoStartRFID,
         hasAutoStarted,
       });
     }
-    
-    // Start on mount only once if RFID required (from route params)
-    // hasAutoStarted is never reset to false — cancel keeps it true to prevent re-trigger
+
+    // Start once RFID is required — either from route params (immediate) or after
+    // medication data loads. hasAutoStarted prevents re-triggering on every render.
     if (shouldAutoStartRFID && !hasAutoStarted) {
       setHasAutoStarted(true);
-      if (__DEV__) logger.info('[MedConfirm] Auto-starting RFID scan on mount...');
+      if (__DEV__) logger.info('[MedConfirm] Auto-starting RFID scan...');
       startRFIDScan();
     }
   }, [shouldAutoStartRFID, hasAutoStarted]);
@@ -128,7 +143,7 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
     setShowConfirmationSuccess(false);
     setRfidScanAttempts(prev => prev + 1);
 
-    if (__DEV__) logger.debug('[MedConfirm] Starting RFID scan, session:', currentSession, 'rfidTagId:', rfidTagIdToMatch);
+    if (__DEV__) logger.debug(`[MedConfirm] Starting RFID scan, session: ${currentSession} rfidTagId: ${rfidTagIdToMatch}`);
     
     // Cancel any pending NFC operation first
     await NFCService.cancel();
@@ -337,13 +352,21 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
       }
 
       if (__DEV__ && foundMed) {
-        logger.debug('[MedConfirm] Final medication. requiresRFIDConfirmation:', foundMed.requiresRFIDConfirmation, 'rfidTagId:', foundMed.rfidTagId);
+        logger.debug(`[MedConfirm] Final medication. requiresRFIDConfirmation: ${foundMed.requiresRFIDConfirmation} rfidTagId: ${foundMed.rfidTagId}`);
       }
       
       if (foundMed) {
         setMedication(foundMed);
+
+        // Auto-show a tap-to-confirm overlay for medications that don't use NFC.
+        // RFID medications get the NFC overlay via the shouldAutoStartRFID effect instead.
+        const isRFIDMed = (foundMed.requiresRFIDConfirmation && foundMed.rfidTagId) ||
+                          (routeRequiresRFID && routeRfidTagId);
+        if (!isRFIDMed) {
+          setShowTapConfirmOverlay(true);
+        }
       }
-      
+
       // Store all medications (merged with local RFID settings) for tag lookup
       const mergedAllMeds = medications.map(m => {
         const local = localMeds.find(l => 
@@ -402,7 +425,7 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
 
   const handleManualConfirm = async () => {
     if (!medication) return;
-    
+
     // If RFID is preferred (global setting) but not required, warn user
     // But allow direct confirmation if they've already been shown the RFID overlay (hasAutoStarted means they had the option)
     if (preferences?.useRFIDConfirmation && medication.rfidTagId && !hasAutoStarted) {
@@ -416,8 +439,82 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
       );
       return;
     }
-    
+
     await confirmMedication('manual');
+  };
+
+  /** Called when the user taps "Confirm Taken" inside the tap-to-confirm overlay. */
+  const handleOverlayConfirm = async () => {
+    const med = medicationRef.current;
+    if (!med) return;
+
+    setIsConfirming(true);
+    try {
+      const now = new Date();
+      const scheduled = new Date(scheduledTime);
+      const confirmationWindow = preferences?.confirmationWindowMinutes || 30;
+      const diffMinutes = Math.abs((now.getTime() - scheduled.getTime()) / (1000 * 60));
+      const isOnTime = diffMinutes <= confirmationWindow;
+      const lateness = now > scheduled ? diffMinutes : 0;
+
+      const record = {
+        id: `adh_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        medicationId: med.id,
+        scheduledTime: scheduled,
+        confirmedTime: now,
+        takenTime: now,
+        status: 'taken' as const,
+        confirmationMethod: 'manual' as const,
+        isOnTime,
+        lateness: lateness > 0 ? Math.round(lateness) : undefined,
+      };
+
+      await StorageService.saveAdherenceRecord(record);
+
+      try {
+        await onDoseMarkedTaken(med.id, scheduled);
+      } catch (notifError) {
+        logger.warn('Failed to cancel conditional notifications:', notifError);
+      }
+
+      if (med.medication_key) {
+        try {
+          await logMedEvent({
+            medication_id: med.medication_key,
+            event_time: now.toISOString(),
+            event_type: 'taken',
+            source: 'manual',
+            metadata: {
+              scheduled_time: scheduled.toISOString(),
+              is_on_time: isOnTime,
+              lateness: lateness > 0 ? Math.round(lateness) : undefined,
+            },
+          });
+        } catch (err) {
+          logger.warn('Failed to log med event:', err);
+        }
+      }
+
+      try {
+        const userKey = await getCurrentUserKey();
+        if (userKey) await PetHealthService.updatePetHealth(userKey);
+      } catch (petError) {
+        logger.warn('Failed to update pet health:', petError);
+      }
+
+      if (!mountedRef.current) return;
+
+      // Show the success checkmark inside the overlay, then navigate back
+      setShowManualSuccess(true);
+      setTimeout(() => {
+        if (mountedRef.current) navigation.goBack();
+      }, 1500);
+    } catch (error) {
+      logger.error('Error confirming medication via overlay:', error);
+      Alert.alert('Error', 'Failed to record medication confirmation');
+    } finally {
+      setIsConfirming(false);
+    }
   };
 
   const confirmMedication = async (
@@ -436,7 +533,7 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
       medication_key: med.medication_key
     };
 
-    if (__DEV__) logger.info('[MedConfirm] Confirming medication:', med.drugName, 'method:', method);
+    if (__DEV__) logger.info(`[MedConfirm] Confirming medication: ${med.drugName} method: ${method}`);
     
     setIsConfirming(true);
     
@@ -496,6 +593,16 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
         } catch (err: any) {
           logger.warn('Failed to log med event:', err);
         }
+      }
+
+      // Keep the user's pet in sync with the newest adherence event.
+      try {
+        const userKey = await getCurrentUserKey();
+        if (userKey) {
+          await PetHealthService.updatePetHealth(userKey);
+        }
+      } catch (petError) {
+        logger.warn('Failed to update pet health after confirmation:', petError);
       }
 
       if (!mountedRef.current) return;
@@ -784,6 +891,53 @@ const MedicationConfirmationScreen: React.FC<Props> = ({ route, navigation }) =>
                   onPress={cancelRFIDScan}
                 >
                   <Text style={[styles.rfidCancelText, { color: colors.primary }]}>Cancel</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </View>
+        </View>
+      )}
+
+      {/* Tap-to-confirm overlay for non-RFID medications */}
+      {showTapConfirmOverlay && (
+        <View style={styles.rfidOverlay}>
+          <View style={[styles.rfidOverlayContent, { backgroundColor: colors.surface }]}>
+            {showManualSuccess ? (
+              <>
+                <View style={[styles.rfidSuccessCircle, { borderColor: '#34C759' }]}>
+                  <MaterialIcons name="check" size={80} color="#34C759" />
+                </View>
+                <Text style={[styles.rfidOverlayTitle, { color: colors.text, marginTop: 24 }]}>
+                  Medication Confirmed
+                </Text>
+              </>
+            ) : (
+              <>
+                <View style={[styles.tapConfirmIconCircle, { backgroundColor: colors.primary + '18' }]}>
+                  <MaterialIcons name="medication" size={52} color={colors.primary} />
+                </View>
+                <Text style={[styles.rfidOverlayTitle, { color: colors.text }]}>
+                  {medication?.drugName}
+                </Text>
+                <Text style={[styles.rfidOverlaySubtitle, { color: colors.textSecondary }]}>
+                  Tap below to confirm you've taken this dose
+                </Text>
+                <TouchableOpacity
+                  style={[styles.tapConfirmButton, { backgroundColor: colors.primary }]}
+                  onPress={handleOverlayConfirm}
+                  disabled={isConfirming}
+                >
+                  {isConfirming ? (
+                    <ActivityIndicator color="white" />
+                  ) : (
+                    <Text style={styles.tapConfirmButtonText}>Confirm Taken</Text>
+                  )}
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.rfidCancelButton, { borderColor: colors.border, marginTop: 12 }]}
+                  onPress={() => setShowTapConfirmOverlay(false)}
+                >
+                  <Text style={[styles.rfidCancelText, { color: colors.textSecondary }]}>Cancel</Text>
                 </TouchableOpacity>
               </>
             )}
@@ -1089,6 +1243,27 @@ const styles = StyleSheet.create({
   rfidCancelText: {
     fontSize: 18,
     fontWeight: '600',
+  },
+  // Tap-to-confirm overlay styles
+  tapConfirmIconCircle: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  tapConfirmButton: {
+    width: '100%',
+    paddingVertical: 18,
+    borderRadius: 16,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  tapConfirmButtonText: {
+    color: 'white',
+    fontSize: 20,
+    fontWeight: '700',
   },
 });
 

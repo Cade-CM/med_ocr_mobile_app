@@ -35,6 +35,8 @@ export type BackendMedication = {
   is_active?: boolean | null;
   created_at?: string | null;
   updated_at?: string | null;
+  rfid_tag_id?: string | null;
+  requires_rfid_confirmation?: boolean | null;
 };
 
 type AppDataContextValue = {
